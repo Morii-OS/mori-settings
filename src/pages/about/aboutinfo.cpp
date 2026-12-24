@@ -62,7 +62,11 @@ std::string prettyProductName()
 
 bool isCutefishSystem()
 {
-    return osRelease("ID") == "cutefish";
+    // Mori OS is built on Cutefish and reports ID=mori; a plain Cutefish
+    // install reports ID=cutefish. Both are this desktop, so the About page
+    // hides its "Running on" line for either.
+    const std::string id = osRelease("ID");
+    return id == "cutefish" || id == "mori";
 }
 
 static std::string firmwareString(const char* path)
