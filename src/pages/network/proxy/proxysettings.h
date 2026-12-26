@@ -72,7 +72,7 @@ struct ProxySettings
 
     static ProxySettings load();
     // Writes the mode, the PAC URL and the servers. Ignore hosts and
-    // credentials are left as they are, since nothing in Cutefish edits them.
+    // credentials are left as they are, since nothing in Mori edits them.
     void save() const;
 
     bool operator==(const ProxySettings&) const = default;
