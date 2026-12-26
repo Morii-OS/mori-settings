@@ -14,11 +14,13 @@ and the clients of [cutefish-framework](https://github.com/cutefishos/cutefish-f
 install those first.
 
 Arch/Manjaro Dependencies:
+
 ```shell
 sudo pacman -S cmake pkgconf icu libxcrypt fontconfig libxcursor libxkbcommon expat systemd-libs
 ```
 
 Debian/Ubuntu Dependencies:
+
 ```shell
 sudo apt install cmake pkg-config libicu-dev libcrypt-dev libfontconfig-dev libxcursor-dev libxkbcommon-dev libexpat1-dev libsystemd-dev
 ```
