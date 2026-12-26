@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 #include "base/i18n.h"
+#include "pages/about/aboutinfo.h"
 #include "widgets/card.h"
 #include "widgets/listrow.h"
 #include "widgets/sections.h"
@@ -21,10 +22,14 @@ public:
     explicit LicensesPage(SettingsWindow& window)
         : Page(window, tr("Open-Source Licenses"))
     {
-        Section* cutefish = content()->addChild<Section>("Cutefish");
-        Card* cutefishCard = cutefish->addChild<Card>(Card::Style::List);
-        cutefishCard->addChild<InfoRow>(tr("Desktop and applications"), "BSD-3-Clause")->setName("licenses:notice");
-        cutefish->addChild<Footnote>(tr("Terminal and the icon theme are under the GNU General Public License 3.0."))
+        // Mori's own desktop, with the upstream project it is derived from named where it
+        // belongs - in the licence text, which is what credits it. The heading was the
+        // upstream name alone, which told a person opening this page that they were
+        // reading about somebody else's software.
+        Section* product = content()->addChild<Section>(about::productName().c_str());
+        Card* productCard = product->addChild<Card>(Card::Style::List);
+        productCard->addChild<InfoRow>(tr("Desktop and applications"), "BSD-3-Clause")->setName("licenses:notice");
+        product->addChild<Footnote>(tr("Terminal and the icon theme are under the GNU General Public License 3.0."))
                 ->setName("licenses:footnote");
 
         Section* compositor = content()->addChild<Section>(tr("Compositor"));

@@ -32,8 +32,11 @@ namespace settings {
 
 namespace {
 
-constexpr std::array<Color, 7> kAccentColors = {accent::blue, accent::red, accent::green, accent::purple,
-                                                accent::pink, accent::orange, accent::grey};
+// The picker draws the toolkit's own list. It used to carry a second list of seven
+// colours, which was wrong twice over: index 0 in Settings was blue while index 0 in
+// the setting and in the appearance watcher is Mori sage, so a person who picked the
+// swatch they could see got a different accent than the one named, and the two
+// supporting colours of the identity were not offered at all.
 
 // Children at their preferred sizes, left to right, with as much of the
 // spacing as the width leaves, down to the minimum.
@@ -190,9 +193,9 @@ public:
         // on it at the narrowest, the cells overlapping in their margins.
         const double ringMargin = Theme::current().smallSpacing;
         FittingRow* swatches = accentCard->addChild<FittingRow>(0, -ringMargin);
-        for (size_t i = 0; i < kAccentColors.size(); ++i) {
-            AccentSwatch* swatch = swatches->addChild<AccentSwatch>(kAccentColors[i]);
-            swatch->onClicked = [this, i] { m_appearance.setAccentColor(int(i)); };
+        for (int i = 0; i < accent::count; ++i) {
+            AccentSwatch* swatch = swatches->addChild<AccentSwatch>(accent::all[i]);
+            swatch->onClicked = [this, i] { m_appearance.setAccentColor(i); };
             m_swatches.push_back(swatch);
         }
         LayoutHints swatchHints{.fillWidth = true, .minimumWidth = swatches->minimumWidth()};
@@ -248,7 +251,7 @@ private:
         m_dark->setChecked(!automatic && theme.darkMode);
         m_auto->setChecked(automatic);
         for (size_t i = 0; i < m_swatches.size(); ++i)
-            m_swatches[i]->setChecked(theme.highlight == kAccentColors[i]);
+            m_swatches[i]->setChecked(theme.highlight == accent::all[i]);
         m_reduceTransparency->setChecked(m_appearance.reduceTransparency());
         m_coloredWindowControls->setChecked(m_appearance.coloredWindowControls());
     }
