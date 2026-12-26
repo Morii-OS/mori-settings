@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: settings\n"
-"Report-Msgid-Bugs-To: https://github.com/cutefishos\n"
+"Report-Msgid-Bugs-To: https://github.com/Morii-OS/mori-settings/issues\n"
 "POT-Creation-Date: 2026-12-20 23:05+0800\n"
 "PO-Revision-Date: 2026-12-03 21:16+0100\n"
 "Last-Translator: \n"
@@ -1267,8 +1267,8 @@ msgid "Meta"
 msgstr "Meta"
 
 #: src/pages/hotcorners/hotcornerspage.cpp
-msgid "Hot corners are managed by the Cutefish compositor, which is not running."
-msgstr "Aktiva hörn hanteras av Cutefish-kompositorn, som inte körs."
+msgid "Hot corners are managed by the Mori compositor, which is not running."
+msgstr "Aktiva hörn hanteras av Mori-kompositorn, som inte körs."
 
 #: src/pages/hotcorners/hotcornerspage.cpp
 msgid "Top left"
@@ -1305,8 +1305,8 @@ msgid "Input method"
 msgstr "Inmatningsmetod"
 
 #: src/pages/keyboard/keyboardpage.cpp
-msgid "Input methods can only be selected in a Cutefish Wayland session."
-msgstr "Inmatningsmetoder kan endast väljas i en Cutefish Wayland-session."
+msgid "Input methods can only be selected in a Mori Wayland session."
+msgstr "Inmatningsmetoder kan endast väljas i en Mori Wayland-session."
 
 #: src/pages/keyboard/keyboardpage.cpp
 msgid "The selected input method is not running."
@@ -2103,8 +2103,8 @@ msgid "Computer control"
 msgstr "Datorstyrning"
 
 #: src/pages/privacy/privacypage.cpp
-msgid "Computer control is managed by the Cutefish compositor, which is not running."
-msgstr "Datorstyrning hanteras av Cutefish-kompositorn, som inte körs."
+msgid "Computer control is managed by the Mori compositor, which is not running."
+msgstr "Datorstyrning hanteras av Mori-kompositorn, som inte körs."
 
 #: src/pages/privacy/privacypage.cpp
 msgid "No apps are allowed to control this computer without asking."
@@ -2404,8 +2404,8 @@ msgid "The shortcut could not be changed."
 msgstr "Genvägen kunde inte ändras."
 
 #: src/pages/shortcuts/shortcutspage.cpp
-msgid "Keyboard shortcuts are managed by the Cutefish compositor, which is not running."
-msgstr "Kortkommandon hanteras av Cutefish-kompositorn, som inte körs."
+msgid "Keyboard shortcuts are managed by the Mori compositor, which is not running."
+msgstr "Kortkommandon hanteras av Mori-kompositorn, som inte körs."
 
 #: src/pages/shortcuts/shortcutspage.cpp
 msgid "Add custom shortcut…"

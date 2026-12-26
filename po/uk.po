@@ -1,7 +1,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: cutefish-settings\n"
-"Report-Msgid-Bugs-To: https://github.com/cutefishos\n"
+"Report-Msgid-Bugs-To: https://github.com/Morii-OS/mori-settings/issues\n"
 "POT-Creation-Date: 2026-12-20 23:05+0800\n"
 "PO-Revision-Date: 2026-11-29 12:00+0800\n"
 "Last-Translator: \n"
@@ -1271,8 +1271,8 @@ msgid "Meta"
 msgstr "Meta"
 
 #: src/pages/hotcorners/hotcornerspage.cpp
-msgid "Hot corners are managed by the Cutefish compositor, which is not running."
-msgstr "Активними кутами керує композитор Cutefish, який не запущено."
+msgid "Hot corners are managed by the Mori compositor, which is not running."
+msgstr "Активними кутами керує композитор Mori, який не запущено."
 
 #: src/pages/hotcorners/hotcornerspage.cpp
 msgid "Top left"
@@ -1309,8 +1309,8 @@ msgid "Input method"
 msgstr "Метод введення"
 
 #: src/pages/keyboard/keyboardpage.cpp
-msgid "Input methods can only be selected in a Cutefish Wayland session."
-msgstr "Методи введення можна вибрати лише в сеансі Cutefish Wayland."
+msgid "Input methods can only be selected in a Mori Wayland session."
+msgstr "Методи введення можна вибрати лише в сеансі Mori Wayland."
 
 #: src/pages/keyboard/keyboardpage.cpp
 msgid "The selected input method is not running."
@@ -2108,8 +2108,8 @@ msgid "Computer control"
 msgstr "Керування комп’ютером"
 
 #: src/pages/privacy/privacypage.cpp
-msgid "Computer control is managed by the Cutefish compositor, which is not running."
-msgstr "Керуванням комп’ютером керує композитор Cutefish, який не запущено."
+msgid "Computer control is managed by the Mori compositor, which is not running."
+msgstr "Керуванням комп’ютером керує композитор Mori, який не запущено."
 
 #: src/pages/privacy/privacypage.cpp
 msgid "No apps are allowed to control this computer without asking."
@@ -2409,8 +2409,8 @@ msgid "The shortcut could not be changed."
 msgstr "Не вдалося змінити комбінацію."
 
 #: src/pages/shortcuts/shortcutspage.cpp
-msgid "Keyboard shortcuts are managed by the Cutefish compositor, which is not running."
-msgstr "Комбінаціями клавіш керує композитор Cutefish, який не запущено."
+msgid "Keyboard shortcuts are managed by the Mori compositor, which is not running."
+msgstr "Комбінаціями клавіш керує композитор Mori, який не запущено."
 
 #: src/pages/shortcuts/shortcutspage.cpp
 msgid "Add custom shortcut…"
