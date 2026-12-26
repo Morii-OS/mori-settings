@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: settings\n"
-"Report-Msgid-Bugs-To: https://github.com/cutefishos\n"
+"Report-Msgid-Bugs-To: https://github.com/Morii-OS/mori-settings/issues\n"
 "POT-Creation-Date: 2026-12-20 23:05+0800\n"
 "PO-Revision-Date: 2026-12-06 18:15+0200\n"
 "Last-Translator: \n"
@@ -1287,8 +1287,8 @@ msgid "Meta"
 msgstr "Meta"
 
 #: src/pages/hotcorners/hotcornerspage.cpp
-msgid "Hot corners are managed by the Cutefish compositor, which is not running."
-msgstr "تُدار الزوايا النشطة بواسطة مؤلف Cutefish، وهو لا يعمل."
+msgid "Hot corners are managed by the Mori compositor, which is not running."
+msgstr "تُدار الزوايا النشطة بواسطة مؤلف Mori، وهو لا يعمل."
 
 #: src/pages/hotcorners/hotcornerspage.cpp
 msgid "Top left"
@@ -1325,8 +1325,8 @@ msgid "Input method"
 msgstr "طريقة الإدخال"
 
 #: src/pages/keyboard/keyboardpage.cpp
-msgid "Input methods can only be selected in a Cutefish Wayland session."
-msgstr "لا يمكن تحديد طرق الإدخال إلا في جلسة Cutefish Wayland."
+msgid "Input methods can only be selected in a Mori Wayland session."
+msgstr "لا يمكن تحديد طرق الإدخال إلا في جلسة Mori Wayland."
 
 #: src/pages/keyboard/keyboardpage.cpp
 msgid "The selected input method is not running."
@@ -2127,8 +2127,8 @@ msgid "Computer control"
 msgstr "التحكم بالحاسوب"
 
 #: src/pages/privacy/privacypage.cpp
-msgid "Computer control is managed by the Cutefish compositor, which is not running."
-msgstr "يُدار التحكم بالحاسوب بواسطة مؤلف Cutefish، وهو لا يعمل حاليًا."
+msgid "Computer control is managed by the Mori compositor, which is not running."
+msgstr "يُدار التحكم بالحاسوب بواسطة مؤلف Mori، وهو لا يعمل حاليًا."
 
 #: src/pages/privacy/privacypage.cpp
 msgid "No apps are allowed to control this computer without asking."
@@ -2428,8 +2428,8 @@ msgid "The shortcut could not be changed."
 msgstr "تعذر تغيير الاختصار."
 
 #: src/pages/shortcuts/shortcutspage.cpp
-msgid "Keyboard shortcuts are managed by the Cutefish compositor, which is not running."
-msgstr "تُدار اختصارات لوحة المفاتيح عبر مؤلف Cutefish، وهو لا يعمل."
+msgid "Keyboard shortcuts are managed by the Mori compositor, which is not running."
+msgstr "تُدار اختصارات لوحة المفاتيح عبر مؤلف Mori، وهو لا يعمل."
 
 #: src/pages/shortcuts/shortcutspage.cpp
 msgid "Add custom shortcut…"
