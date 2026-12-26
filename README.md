@@ -2,7 +2,10 @@
 
 The system settings application of the Mori desktop: display, sound, power, network, accounts, date and time, language, keyboard, mouse and touchpad, desktop appearance and default applications - the front end of the services in `mori-core`.
 
-<img src="screenshots/settings.png" alt="Settings" width="937">
+<img src="screenshots/settings.png" alt="Mori Settings" width="937">
+
+*Inherited reference capture, not a Mori OS screenshot: the image holds only the application window, with no Cutefish name in it, while the decoration and the wallpaper thumbnails inside it are upstream's. Mori's own captures come once
+the Mori session boots - see [screenshots/README.md](screenshots/README.md).*
 
 ## Dependencies
 
@@ -55,3 +58,7 @@ for how the pieces fit.
 integration, the reusable workflows in
 [`Morii-OS/.github`](https://github.com/Morii-OS/.github), against Mori sources on
 every push and pull request.
+
+**Status.** Mori CI builds it and runs its 178 tests on every push and pull request. Mori publishes no download yet - no APT repository, no signing key of its own, no ISO to install from - so the way to use it is to build it from source.
+
+**Contributing.** [How to send a change](https://github.com/Morii-OS/.github/blob/main/CONTRIBUTING.md) - [build guide](https://github.com/Morii-OS/mori-os/blob/main/docs/building.md) - [where to ask](https://github.com/Morii-OS/.github/blob/main/SUPPORT.md)
