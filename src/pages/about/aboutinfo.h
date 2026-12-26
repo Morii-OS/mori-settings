@@ -15,6 +15,12 @@ namespace about {
 std::string prettyProductName();
 // Whether os-release names the system Cutefish.
 bool isCutefishSystem();
+// Whether os-release names the system Mori.
+bool isMoriSystem();
+// The product line for the brand heading: what the system calls itself, which is
+// "Mori OS" on a Mori install. Falls back to Mori's own name when os-release is
+// unreadable, because the heading of the About page must not be empty.
+std::string productName();
 // Vendor and model family from the firmware tables, or the device tree
 // model; empty when the firmware names neither.
 std::string computerModel();

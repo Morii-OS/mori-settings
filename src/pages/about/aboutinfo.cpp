@@ -65,6 +65,19 @@ bool isCutefishSystem()
     return osRelease("ID") == "cutefish";
 }
 
+bool isMoriSystem()
+{
+    return osRelease("ID") == "mori";
+}
+
+std::string productName()
+{
+    // NAME rather than PRETTY_NAME: the heading is a wordmark, and PRETTY_NAME carries the
+    // version, which the "System version" row below already states.
+    const std::string name = osRelease("NAME");
+    return name.empty() ? std::string("Mori OS") : name;
+}
+
 static std::string firmwareString(const char* path)
 {
     std::ifstream file(path);

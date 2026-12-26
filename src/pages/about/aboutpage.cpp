@@ -45,12 +45,20 @@ public:
         Picture* logo = brand->addChild<Picture>(dataPath("images/logo.svg"));
         logo->setLayoutHints({.preferredWidth = 140, .preferredHeight = 72,
                               .horizontalAlignment = Alignment::Center, .verticalAlignment = Alignment::Start});
-        Label* name = brand->addChild<Label>("Cutefish");
+        // The wordmark names the system it is describing. It used to be the literal
+        // "Cutefish" while the line beneath it read "Running on Mori OS", so the one page
+        // that answers "what is this computer running" contradicted itself on sight - and
+        // about::isCutefishSystem(), which the "Running on" line is gated on, is exactly
+        // the check that had already decided the system was not Cutefish.
+        Label* name = brand->addChild<Label>(about::productName().c_str());
         name->setFontSize(metrics::points(22));
         name->setWeight(700);
-        name->setColor(Color::rgb(0x3385FF));
+        // Mori's sage, not the blue this wordmark carried from the project it derives from.
+        name->setColor(Color::rgb(0x1F7A6C));
         name->setLayoutHints({.horizontalAlignment = Alignment::Center, .verticalAlignment = Alignment::Start});
-        if (!about::isCutefishSystem()) {
+        // Only when the wordmark above is not the whole answer: a Debian or a Fedora
+        // underneath Mori says so, and a Mori install has just said it.
+        if (!about::isMoriSystem() && !about::isCutefishSystem()) {
             SecondaryLabel* runningOn = brand->addChild<SecondaryLabel>(
                     format(tr("Running on {system}"), {{"system", about::prettyProductName()}}));
             runningOn->setName("about:running-on");
