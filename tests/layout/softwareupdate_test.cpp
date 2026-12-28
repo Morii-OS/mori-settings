@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <cmath>
 #include <functional>
 #include <memory>
 #include <string>
@@ -19,6 +20,8 @@
 #include "ui/label.h"
 #include "ui/progress_bar.h"
 #include "ui/window.h"
+#include "widgets/listrow.h"
+#include "widgets/metrics.h"
 #include "widgets/sections.h"
 #include "window/page.h"
 #include "window/settingswindow.h"
@@ -89,7 +92,7 @@ struct SoftwareUpdatePageTest : ::testing::Test
 {
     void SetUp() override
     {
-        SoftwareUpdate::setPackageKitBus(base::dbus::Connection::session());
+        SoftwareUpdate::setBus(base::dbus::Connection::session());
         service = std::make_unique<FakeService>();
     }
 
@@ -97,7 +100,7 @@ struct SoftwareUpdatePageTest : ::testing::Test
     {
         settingsWindow.reset();
         service.reset();
-        SoftwareUpdate::setPackageKitBus(nullptr);
+        SoftwareUpdate::setBus(nullptr);
     }
 
     void openWindow()
@@ -124,6 +127,20 @@ struct SoftwareUpdatePageTest : ::testing::Test
         auto* label = dynamic_cast<Label*>(view(name));
         return label && isShown(label) ? label->text() : std::string();
     }
+    RectF rect(const std::string& name)
+    {
+        View* v = view(name);
+        if (!v)
+            return {-1, -1, -1, -1};
+        const PointF origin = v->mapToWindow({0, 0});
+        return {origin.x, origin.y, v->geometry().width, v->geometry().height};
+    }
+    // An InfoRow's two labels: what it is called, then what it says.
+    std::vector<Label*> info(const std::string& name)
+    {
+        std::vector<Label*> labels = findAll<Label>(view(name));
+        return labels;
+    }
     // Lets the change reach the page, and lays it out again.
     bool shows(const std::string& title)
     {
@@ -141,7 +158,6 @@ struct SoftwareUpdatePageTest : ::testing::Test
 
 TEST_F(SoftwareUpdatePageTest, TheButtonsCentreOnTheirLines)
 {
-    ASSERT_TRUE(service->ownPackageKit());
     ASSERT_TRUE(openPage());
     ASSERT_TRUE(shows("2 updates available"));
     // The check button follows the list title's text, centred on its line.
@@ -178,4 +194,83 @@ TEST_F(SoftwareUpdatePageTest, TheButtonsCentreOnTheirLines)
     ASSERT_TRUE(shows("Installing updates… 80%"));
     EXPECT_DOUBLE_EQ(bar->mapToWindow({0, 0}).x, barRect.x);
     EXPECT_DOUBLE_EQ(bar->geometry().width, barRect.width);
+}
+
+// What the offer was checked against is a list of read-only lines: the name at
+// the start, the value ending the line, none of them overlapping the next.
+TEST_F(SoftwareUpdatePageTest, TheArchiveLinesEndWhereThePageDoes)
+{
+    ASSERT_TRUE(openPage());
+    ASSERT_TRUE(shows("2 updates available"));
+    ASSERT_TRUE(waitFor([&] {
+        window().grab();
+        return isShown(view("softwareupdate:archive:index"));
+    }));
+
+    const RectF page = rect("page:softwareupdate");
+    ASSERT_GT(page.width, 0);
+    RectF previous;
+    for (const char* name : {"softwareupdate:archive:system",
+                             "softwareupdate:archive:version",
+                             "softwareupdate:archive:updater",
+                             "softwareupdate:archive:address",
+                             "softwareupdate:archive:suite",
+                             "softwareupdate:archive:architecture",
+                             "softwareupdate:archive:key",
+                             "softwareupdate:archive:expires",
+                             "softwareupdate:archive:checked",
+                             "softwareupdate:archive:index"}) {
+        SCOPED_TRACE(name);
+        const RectF row = rect(name);
+        ASSERT_GT(row.width, 0) << name;
+        // Stacked, not overlapping, and inside the page's column.
+        EXPECT_GE(row.y, previous.y + previous.height - 0.5);
+        EXPECT_LE(row.x + row.width, page.x + page.width + 0.5);
+        previous = row;
+
+        const std::vector<Label*> labels = info(name);
+        ASSERT_EQ(labels.size(), 2u) << name;
+        const RectF title = {labels.front()->mapToWindow({0, 0}).x, labels.front()->mapToWindow({0, 0}).y,
+                             labels.front()->geometry().width, labels.front()->geometry().height};
+        const RectF value = {labels.back()->mapToWindow({0, 0}).x, labels.back()->mapToWindow({0, 0}).y,
+                             labels.back()->geometry().width, labels.back()->geometry().height};
+        // The name starts the line and the value ends it, at the card's padding.
+        EXPECT_NEAR(title.x, row.x + metrics::cardHorizontalPadding, 0.5) << name;
+        EXPECT_NEAR(value.x + value.width, row.x + row.width - metrics::cardHorizontalPadding, 0.5) << name;
+        // A value as long as an address or a fingerprint takes its share of the
+        // line rather than squeezing the name beside it out.
+        EXPECT_LE(value.width, std::ceil(row.width * 0.65) + 0.5) << name;
+        EXPECT_GE(value.x, title.x) << name;
+    }
+}
+
+// The recovery line is the updater's own words over several lines, so the row
+// takes the height its text needs instead of cutting it at one line.
+TEST_F(SoftwareUpdatePageTest, TheRecoveryTextKeepsItsLines)
+{
+    ASSERT_TRUE(openPage());
+    ASSERT_TRUE(shows("2 updates available"));
+    ASSERT_TRUE(waitFor([&] {
+        window().grab();
+        return isShown(view("softwareupdate:recovery:text"));
+    }));
+    const std::vector<Label*> bodies = findAll<Label>(view("softwareupdate:recovery:text"));
+    // The row's own (empty, hidden) label and the body.
+    ASSERT_EQ(bodies.size(), 2u);
+    Label* body = nullptr;
+    for (Label* label : bodies) {
+        if (isShown(label) && !label->text().empty())
+            body = label;
+    }
+    ASSERT_TRUE(body);
+    // All of it, unwrapped by nothing: the row takes the height the text needs.
+    EXPECT_EQ(body->text(), service->recovery);
+
+    // Nothing to disclose, nothing shown.
+    service->recovery.clear();
+    service->change();
+    ASSERT_TRUE(waitFor([&] {
+        window().grab();
+        return !isShown(view("softwareupdate:recovery"));
+    }));
 }

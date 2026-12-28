@@ -16,10 +16,15 @@
 
 namespace settings::testing {
 
-using UpdateEntry = std::tuple<std::string, std::string, std::string>;
+// What org.mori.Services.SoftwareUpdate publishes: a(package,from,to,size)
+// and a(id,started,status,detail).
+using PendingEntry = std::tuple<std::string, std::string, std::string, std::uint32_t>;
+using HistoryEntry = std::tuple<std::string, std::string, std::string, std::string>;
 
-// cutefish-services' software update object, and PackageKit's name when
-// the test wants it, on a connection of their own on the test's session bus.
+// The updater's bus service, on a connection of its own on the test's session
+// bus. The names, types and values are the ones mori-update publishes; the
+// commands only record that they were asked, because what runs on a real system
+// is "mori-update", tested by its own suite.
 class FakeService
 {
 public:
@@ -28,40 +33,134 @@ public:
                                                        &cutefish::ui::Application::instance()->loop()))
     {
         m_object = std::make_unique<cutefish::base::dbus::Object>(
-                m_bus.get(), "/org/cutefish/Services/SoftwareUpdate", "org.cutefish.Services.SoftwareUpdate");
-        m_object->addProperty("state", [this] { return state; });
-        m_object->addProperty("updates", [this] { return updates; });
-        m_object->addProperty("phase", [this] { return phase; });
-        m_object->addProperty("progress", [this] { return progress; });
-        m_object->addProperty("canCancel", [this] { return canCancel; });
-        m_object->addProperty("error", [this] { return error; });
-        m_object->addMethod("check", [this] { calls.push_back("check"); });
-        m_object->addMethod("update", [this] { calls.push_back("update"); });
-        m_object->addMethod("cancel", [this] { calls.push_back("cancel"); });
-        m_object->addMethod("restart", [this] { calls.push_back("restart"); });
+                m_bus.get(), "/org/mori/Services/SoftwareUpdate", "org.mori.Services.SoftwareUpdate");
+        m_object->addProperty("State", [this] { return state; });
+        m_object->addProperty("Pending", [this] { return pending; });
+        m_object->addProperty("Phase", [this] { return phase; });
+        m_object->addProperty("Progress", [this] { return progress; });
+        m_object->addProperty("CanCancel", [this] { return canCancel; });
+        m_object->addProperty("Error", [this] { return error; });
+        m_object->addProperty("Bytes", [this] { return bytes; });
+        m_object->addProperty("LastCheck", [this] { return lastCheck; });
+        m_object->addProperty("Archive", [this] { return archive; });
+        m_object->addProperty("Suite", [this] { return suite; });
+        m_object->addProperty("Architecture", [this] { return architecture; });
+        m_object->addProperty("Fingerprint", [this] { return fingerprint; });
+        m_object->addProperty("Signer", [this] { return signer; });
+        m_object->addProperty("KeyExpires", [this] { return keyExpires; });
+        m_object->addProperty("IndexSha256", [this] { return indexSha256; });
+        m_object->addProperty("Product", [this] { return product; });
+        m_object->addProperty("Version", [this] { return version; });
+        m_object->addProperty("UpdaterVersion", [this] { return updaterVersion; });
+        m_object->addProperty("History", [this] { return history; });
+        m_object->addProperty("RestartNeeded", [this] { return restartNeeded; });
+        m_object->addProperty("Automatic", [this] { return automatic; });
+        m_object->addProperty("Recovery", [this] { return recovery; });
+        // polkit's answer is what decides these on a real system, and a refusal is
+        // a D-Bus error the page has to explain. The action ids and the wording are
+        // the ones /usr/lib/mori-update/mori-update-service sends back.
+        command("Refresh", "");
+        command("Check", "");
+        command("Update", "org.mori.services.softwareupdate.install");
+        command("Cancel", "org.mori.services.softwareupdate.cancel");
+        command("Restart", "org.mori.services.softwareupdate.restart");
+        m_object->addMethod("SetAutomatic", "b", "", [this](cutefish::base::dbus::MethodCall& call) {
+            bool enabled = false;
+            call.read(enabled);
+            calls.push_back(enabled ? "SetAutomatic:1" : "SetAutomatic:0");
+            if (!refuse("org.mori.services.softwareupdate.configure", call)) {
+                automatic = enabled;
+                change();
+            }
+        });
         EXPECT_TRUE(m_object->publish());
-        EXPECT_TRUE(m_bus->requestName("org.cutefish.Services"));
+        EXPECT_TRUE(m_bus->requestName("org.mori.Services"));
     }
-
-    bool ownPackageKit() { return m_bus->requestName("org.freedesktop.PackageKit"); }
 
     void change()
     {
-        m_object->emitPropertiesChanged({"state", "updates", "phase", "progress", "canCancel", "error"});
+        m_object->emitPropertiesChanged({"State",
+                                         "Pending",
+                                         "Phase",
+                                         "Progress",
+                                         "CanCancel",
+                                         "Error",
+                                         "Bytes",
+                                         "LastCheck",
+                                         "Archive",
+                                         "Suite",
+                                         "Architecture",
+                                         "Fingerprint",
+                                         "Signer",
+                                         "KeyExpires",
+                                         "IndexSha256",
+                                         "Product",
+                                         "Version",
+                                         "UpdaterVersion",
+                                         "History",
+                                         "RestartNeeded",
+                                         "Automatic",
+                                         "Recovery"});
     }
 
+    // Set before a command is clicked to make the service answer the way polkit's
+    // "no" makes it answer.
+    bool deny = false;
+
     std::string state = "available";
-    std::vector<UpdateEntry> updates = {
-        {"openssl", "3.5.4-1~deb13u2", "Secure Sockets Layer toolkit"},
-        {"tzdata", "2026f-0+deb13u1", "time zone and daylight-saving time data"},
+    std::vector<PendingEntry> pending = {
+        {"mori-desktop", "1.0.0", "1.0.1", 1048576},
+        {"mori-update", "2", "3", 3145728},
     };
     std::string phase = "downloading";
     int32_t progress = -1;
     bool canCancel = false;
     std::string error;
+    std::uint32_t bytes = 1048576 + 3145728;
+    std::string lastCheck = "2026-12-28T02:00:00+00:00";
+    std::string archive = "https://raw.githubusercontent.com/Morii-OS/mori-os/archive/debian";
+    std::string suite = "trixie-nightly";
+    std::string architecture = "amd64";
+    std::string fingerprint = "7B5704606FCE451848A2787197CAE3EB68F8D844";
+    std::string signer = "4C3F3EC1E23C384F";
+    std::string keyExpires = "2027-12-27T12:00:00Z";
+    std::string indexSha256 = "ba3bfadf9590342ea4be1826432c1414cf14d93e9730894e2ef2eb782139169d";
+    std::string product = "Mori OS 1.0.1 (trixie)";
+    std::string version = "1.0.1";
+    std::string updaterVersion = "3";
+    std::vector<HistoryEntry> history = {
+        {"20261227T180000", "2026-12-27T18:00:00+00:00", "ok", "1 package(s), 19 KB"},
+    };
+    bool restartNeeded = false;
+    bool automatic = true;
+    std::string recovery = "running kernel   6.12.122+deb13-amd64\n"
+                           "  entry           Mori OS, with Linux 6.12.122+deb13-amd64\n"
+                           "  entry           Mori OS, with Linux 6.12.121+deb13-amd64\n"
+                           "fallback         yes, 6.12.121+deb13-amd64, 6.12.122+deb13-amd64";
     std::vector<std::string> calls;
 
 private:
+    // True when the command was refused, having replied the error. An empty action
+    // means the method needs no permission and always answers.
+    bool refuse(const char* action, cutefish::base::dbus::MethodCall& call)
+    {
+        if (!deny || !action || !*action)
+            return false;
+        call.replyError("org.mori.Services.Error.NotAuthorized",
+                        std::string(action) + " was refused for this user");
+        return true;
+    }
+
+    void command(const char* name, const char* action)
+    {
+        m_object->addMethod(name, std::string(), std::string(), [this, name, action](
+                cutefish::base::dbus::MethodCall& call) {
+            calls.push_back(name);
+            if (!refuse(action, call))
+                call.reply();
+        });
+    }
+
     std::unique_ptr<cutefish::base::dbus::Connection> m_bus;
     std::unique_ptr<cutefish::base::dbus::Object> m_object;
 };
