@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <string_view>
 #include <tuple>
 #include <vector>
 
@@ -113,6 +114,33 @@ void SoftwareUpdate::refused(const dbus::Reply& reply, const char* what)
     changed.emit();
 }
 
+std::string SoftwareUpdate::releaseField(const char* key) const
+{
+    const auto it = m_release.find(key);
+    return it == m_release.end() ? std::string() : it->second;
+}
+
+// mori-update keeps a notes field only when it is an https link to Mori's own release
+// pages and drops it otherwise; the page repeats the test rather than assuming it is
+// talking to that version of the service, because this is the string it hands to a browser.
+std::string SoftwareUpdate::releaseNotes() const
+{
+    static constexpr std::string_view kPrefix = "https://github.com/Morii-OS/mori-os/releases/";
+    const std::string notes = releaseField("notes");
+    if (notes.rfind(kPrefix, 0) != 0)
+        return std::string();
+    const std::string rest = notes.substr(kPrefix.size());
+    if (rest.rfind("tag/", 0) != 0 && rest.rfind("download/", 0) != 0)
+        return std::string();
+    for (const char c : rest) {
+        const bool allowed = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')
+                || c == '.' || c == '_' || c == '/' || c == '-';
+        if (!allowed)
+            return std::string();
+    }
+    return notes;
+}
+
 dbus::Connection* SoftwareUpdate::bus()
 {
     return s_bus ? s_bus : dbus::Connection::system();
@@ -177,6 +205,31 @@ void SoftwareUpdate::apply(const dbus::VariantMap& properties)
              it->second.value<std::vector<std::tuple<std::string, std::string, std::string, std::uint32_t>>>())
             m_updates.push_back({std::move(name), std::move(from), std::move(to), size});
     }
+    // The same rows one field wider. Read after Pending because a service that
+    // publishes both is answering one question, and the descriptions belong to the
+    // packages in the list above, not to a second set.
+    if (const auto it = properties.find("PendingDetails"); it != properties.end()) {
+        m_details.clear();
+        for (auto& [name, from, to, summary, security, note] :
+             it->second.value<std::vector<std::tuple<std::string, std::string, std::string,
+                                                     std::string, bool, std::string>>>())
+            m_details.push_back({std::move(name), std::move(from), std::move(to),
+                                 std::move(summary), security, std::move(note)});
+    }
+    if (const auto it = properties.find("SecurityCount"); it != properties.end())
+        m_securityCount = int(it->second.value<std::int32_t>());
+    if (const auto it = properties.find("Behind"); it != properties.end()) {
+        m_ahead.clear();
+        for (auto& [name, installed, archive] :
+             it->second.value<std::vector<std::tuple<std::string, std::string, std::string>>>())
+            m_ahead.push_back({std::move(name), std::move(installed), std::move(archive)});
+    }
+    if (const auto it = properties.find("Broken"); it != properties.end())
+        m_broken = it->second.value<std::vector<std::string>>();
+    if (properties.count("BrokenUnknown"))
+        m_brokenReason = text("BrokenUnknown");
+    if (const auto it = properties.find("Release"); it != properties.end())
+        m_release = it->second.value<std::map<std::string, std::string>>();
     if (properties.count("Phase"))
         m_phase = text("Phase") == "installing" ? Phase::Installing : Phase::Downloading;
     if (const auto it = properties.find("Progress"); it != properties.end())

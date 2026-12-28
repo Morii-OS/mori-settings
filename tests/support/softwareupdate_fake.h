@@ -6,6 +6,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <string>
 #include <tuple>
@@ -16,10 +17,13 @@
 
 namespace settings::testing {
 
-// What org.mori.Services.SoftwareUpdate publishes: a(package,from,to,size)
-// and a(id,started,status,detail).
+// What org.mori.Services.SoftwareUpdate publishes: a(package,from,to,size),
+// a(package,from,to,summary,security,note), a(id,started,status,detail) and
+// a(package,installed,archive).
 using PendingEntry = std::tuple<std::string, std::string, std::string, std::uint32_t>;
+using DetailEntry = std::tuple<std::string, std::string, std::string, std::string, bool, std::string>;
 using HistoryEntry = std::tuple<std::string, std::string, std::string, std::string>;
+using AheadEntry = std::tuple<std::string, std::string, std::string>;
 
 // The updater's bus service, on a connection of its own on the test's session
 // bus. The names, types and values are the ones mori-update publishes; the
@@ -56,6 +60,12 @@ public:
         m_object->addProperty("RestartNeeded", [this] { return restartNeeded; });
         m_object->addProperty("Automatic", [this] { return automatic; });
         m_object->addProperty("Recovery", [this] { return recovery; });
+        m_object->addProperty("Release", [this] { return release; });
+        m_object->addProperty("PendingDetails", [this] { return pendingDetails; });
+        m_object->addProperty("SecurityCount", [this] { return securityCount; });
+        m_object->addProperty("Behind", [this] { return behind; });
+        m_object->addProperty("Broken", [this] { return broken; });
+        m_object->addProperty("BrokenUnknown", [this] { return brokenUnknown; });
         // polkit's answer is what decides these on a real system, and a refusal is
         // a D-Bus error the page has to explain. The action ids and the wording are
         // the ones /usr/lib/mori-update/mori-update-service sends back.
@@ -100,7 +110,13 @@ public:
                                          "History",
                                          "RestartNeeded",
                                          "Automatic",
-                                         "Recovery"});
+                                         "Recovery",
+                                         "Release",
+                                         "PendingDetails",
+                                         "SecurityCount",
+                                         "Behind",
+                                         "Broken",
+                                         "BrokenUnknown"});
     }
 
     // Set before a command is clicked to make the service answer the way polkit's
@@ -137,6 +153,28 @@ public:
                            "  entry           Mori OS, with Linux 6.12.122+deb13-amd64\n"
                            "  entry           Mori OS, with Linux 6.12.121+deb13-amd64\n"
                            "fallback         yes, 6.12.121+deb13-amd64, 6.12.122+deb13-amd64";
+    // Mori's release, as the signed index named it: what the updater read out of the Release
+    // file its own key signed rather than a version compiled into an application. A test that
+    // wants an archive predating release identity clears it.
+    std::map<std::string, std::string> release = {
+        {"version", "1.2.0"},
+        {"name", "Mori OS 1.2.0 Validation"},
+        {"channel", "nightly"},
+        {"notes", "https://github.com/Morii-OS/mori-os/releases/tag/morios-1.2.0"},
+        {"date", "2026-12-28"},
+        {"origin", "Mori OS"},
+        {"label", "Mori OS"},
+        {"suite", "trixie-nightly"},
+        {"codename", "trixie"},
+        {"index_date", "2026-12-28T08:00:00+00:00"},
+    };
+    // Mori 1.1's updater publishes no PendingDetails, so the fake starts as it does and a
+    // page reading only Pending keeps working; the tests that want the wider service say so.
+    std::vector<DetailEntry> pendingDetails;
+    int32_t securityCount = 0;
+    std::vector<AheadEntry> behind;
+    std::vector<std::string> broken;
+    std::string brokenUnknown;
     std::vector<std::string> calls;
 
 private:

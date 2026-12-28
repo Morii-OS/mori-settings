@@ -274,3 +274,50 @@ TEST_F(SoftwareUpdatePageTest, TheRecoveryTextKeepsItsLines)
         return !isShown(view("softwareupdate:recovery"));
     }));
 }
+
+// The release section is read-only lines like the archive's, stacked in order inside the
+// page's column, with its one button ending where the card's text does. An index that named
+// no release takes the section away rather than leaving a card of blank lines.
+TEST_F(SoftwareUpdatePageTest, TheReleaseLinesStayInsideThePage)
+{
+    ASSERT_TRUE(openPage());
+    ASSERT_TRUE(shows("2 updates available"));
+    ASSERT_TRUE(waitFor([&] {
+        window().grab();
+        return isShown(view("softwareupdate:release:available"));
+    }));
+
+    const RectF page = rect("page:softwareupdate");
+    ASSERT_GT(page.width, 0);
+    RectF previous = rect("softwareupdate:status");
+    for (const char* name : {"softwareupdate:release",
+                             "softwareupdate:release:available",
+                             "softwareupdate:release:name",
+                             "softwareupdate:release:channel",
+                             "softwareupdate:release:released",
+                             "softwareupdate:release:notes",
+                             "softwareupdate:release:notes-row"}) {
+        SCOPED_TRACE(name);
+        const RectF row = rect(name);
+        ASSERT_GT(row.width, 0) << name;
+        EXPECT_GE(row.y, previous.y + previous.height - 0.5) << name;
+        EXPECT_LE(row.x + row.width, page.x + page.width + 0.5) << name;
+        previous = row;
+    }
+
+    // The button is inside its row, ending at the card's padding like a value does.
+    const RectF notes = rect("softwareupdate:release:notes-row");
+    const RectF button = rect("softwareupdate:release:notes-button");
+    ASSERT_GT(button.width, 0);
+    EXPECT_GE(button.y, notes.y - 0.5);
+    EXPECT_LE(button.y + button.height, notes.y + notes.height + 0.5);
+    EXPECT_LE(button.x + button.width, notes.x + notes.width - metrics::cardHorizontalPadding + 0.5);
+    EXPECT_GT(button.x + button.width, notes.x + notes.width - metrics::cardHorizontalPadding - 40);
+
+    service->release.clear();
+    service->change();
+    ASSERT_TRUE(waitFor([&] {
+        window().grab();
+        return !isShown(view("softwareupdate:release"));
+    }));
+}
