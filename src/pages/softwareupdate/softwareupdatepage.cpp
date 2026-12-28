@@ -73,7 +73,13 @@ static std::string readableTime(const std::string& instant)
     if (letter == std::string::npos || instant.size() < letter + 6)
         return instant;
     const std::string moment = instant.substr(0, letter) + ' ' + instant.substr(letter + 1, 5);
-    const std::string offset = instant.substr(letter + 6);
+    // What follows "HH:MM" is the seconds and then the zone; mori-update writes
+    // "2026-12-28T02:00:00Z" and, on the D-Bus, the offset form. Skipping the
+    // seconds rather than the clock is the difference between reading "Z" and
+    // reading ":00Z".
+    std::string offset = instant.substr(letter + 6);
+    if (offset.size() >= 3 && offset.front() == ':')
+        offset = offset.substr(3);
     if (offset == "Z" || offset == "+00:00" || offset.rfind("+00:00", 0) == 0)
         return moment + " UTC";
     return instant;
@@ -267,11 +273,14 @@ public:
     {
         setInteractive(false);
         setMinimumRowHeight(metrics::twoLineRowHeight);
+        // The row is named, not its first line: a package being left alone is one fact -
+        // which package, what is installed, what the archive has - and a reader of the row
+        // should not have to know which of its two lines carries which half of it.
+        setName("softwareupdate:behind:" + ahead.name);
         ColumnLayout* texts = addContent<ColumnLayout>();
         texts->setSpacing(metrics::textSpacing);
         texts->setLayoutHints({.fillWidth = true, .verticalAlignment = Alignment::Center});
         Label* name = texts->addChild<Label>(ahead.name);
-        name->setName("softwareupdate:behind:" + ahead.name);
         name->setElide(Label::Elide::Right);
         name->setLayoutHints({.fillWidth = true});
         // TRANSLATORS: {installed} is the version this machine has, {archive} the older
@@ -432,6 +441,9 @@ public:
         m_daily->setName("softwareupdate:daily");
         m_automatic = m_daily->addChild<SwitchRow>(tr("Check for updates daily"));
         m_automatic->setName("softwareupdate:auto");
+        // The row does not react to clicks, so what a click has to land on is the switch
+        // itself - named the way every other switch row in Settings names its control.
+        m_automatic->control()->setName("softwareupdate:autoSwitch");
         m_automatic->onToggled = [this](bool enabled) { m_update.setAutomatic(enabled); };
 
         // Packages dpkg says are not fully installed. This is the state in which an

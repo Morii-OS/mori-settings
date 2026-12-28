@@ -87,6 +87,15 @@ struct SoftwareUpdatePageTest : ::testing::Test
     bool inGeneral() { return driver().shows("general:softwareupdate"); }
     std::string text(const std::string& name) { return driver().shows(name) ? driver().text(name) : std::string(); }
     std::vector<std::string> texts(const std::string& name) { return driver().texts(name); }
+    // The value column of a read-only line: an InfoRow's own label is the name of the line
+    // and the text after it is what the updater reported, so a test comparing two values
+    // compares those rather than the whole rows.
+    std::string valueOf(const std::string& name)
+    {
+        const std::vector<std::string> all = driver().texts(name);
+        return all.empty() ? std::string{} : all.back();
+    }
+
     size_t calls(const std::string& method) const
     {
         return size_t(std::count(service->calls.begin(), service->calls.end(), method));
@@ -232,7 +241,7 @@ TEST_F(SoftwareUpdatePageTest, NamesTheArchiveItTrusts)
     ASSERT_TRUE(daily);
     EXPECT_TRUE(daily->isChecked());
     service->calls.clear();
-    driver().click("softwareupdate:auto");
+    driver().click("softwareupdate:autoSwitch");
     ASSERT_TRUE(waitFor([&] { return service->calls == std::vector<std::string>{"SetAutomatic:0"}; }));
     ASSERT_TRUE(waitFor([&] { return !daily->isChecked(); }));
 
@@ -369,7 +378,7 @@ TEST_F(SoftwareUpdatePageTest, SaysSoWhenTheServiceRefuses)
 
     // The switch is refused the same way, and goes back to what the service says.
     service->calls.clear();
-    driver().click("softwareupdate:auto");
+    driver().click("softwareupdate:autoSwitch");
     ASSERT_TRUE(waitFor([&] { return calls("SetAutomatic:0") == 1; }));
     EXPECT_TRUE(waitFor([&] {
         driver().layout();
@@ -395,7 +404,7 @@ TEST_F(SoftwareUpdatePageTest, NamesTheReleaseTheArchiveOffered)
     EXPECT_TRUE(driver().shows("softwareupdate:release:notes-button"));
     // The installed version is a line of its own, so the two cannot be read as one number.
     EXPECT_TRUE(contains(texts("softwareupdate:archive:version"), "1.0.1"));
-    EXPECT_NE(text("softwareupdate:release:available"), text("softwareupdate:archive:version"));
+    EXPECT_NE(valueOf("softwareupdate:release:available"), valueOf("softwareupdate:archive:version"));
 
     // A newer publish moves the offer with nothing else changed.
     service->release["version"] = "1.2.1";
@@ -425,7 +434,7 @@ TEST_F(SoftwareUpdatePageTest, CountsTheSecurityFixesTheIndexFlagged)
     ASSERT_TRUE(showsTitle("2 updates available"));
     // Nothing was flagged, so nothing is claimed: the page does not decide on its own that an
     // update looks security-shaped.
-    EXPECT_TRUE(texts("softwareupdate:security:mori-update").empty());
+    EXPECT_FALSE(driver().shows("softwareupdate:security:mori-update"));
     EXPECT_FALSE(anyContains(texts("softwareupdate:detail"), "security"));
 
     service->pendingDetails = {
@@ -442,7 +451,7 @@ TEST_F(SoftwareUpdatePageTest, CountsTheSecurityFixesTheIndexFlagged)
     // The badge is on the flagged package's own row, with the index's note beside it, and not
     // on the other one.
     EXPECT_TRUE(anyContains(texts("softwareupdate:security:mori-update"), "CVE-2026-2546"));
-    EXPECT_TRUE(texts("softwareupdate:security:mori-desktop").empty());
+    EXPECT_FALSE(driver().shows("softwareupdate:security:mori-desktop"));
 
     // A flag with no note is still said, in the page's own words.
     service->pendingDetails[1] = DetailEntry{"mori-update", "2", "3",
@@ -455,7 +464,7 @@ TEST_F(SoftwareUpdatePageTest, CountsTheSecurityFixesTheIndexFlagged)
 
     // Descriptions come when they are asked for, and go back again; the list stays scannable
     // until somebody wants to read it.
-    EXPECT_TRUE(texts("softwareupdate:summary:mori-desktop").empty());
+    EXPECT_FALSE(driver().shows("softwareupdate:summary:mori-desktop"));
     driver().click("softwareupdate:details");
     ASSERT_TRUE(waitFor([&] {
         driver().layout();
@@ -465,7 +474,7 @@ TEST_F(SoftwareUpdatePageTest, CountsTheSecurityFixesTheIndexFlagged)
     driver().click("softwareupdate:details");
     ASSERT_TRUE(waitFor([&] {
         driver().layout();
-        return texts("softwareupdate:summary:mori-desktop").empty();
+        return !driver().shows("softwareupdate:summary:mori-desktop");
     }));
     EXPECT_EQ(text("softwareupdate:details"), "View Details");
 

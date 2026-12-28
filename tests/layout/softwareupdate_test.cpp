@@ -289,9 +289,15 @@ TEST_F(SoftwareUpdatePageTest, TheReleaseLinesStayInsideThePage)
 
     const RectF page = rect("page:softwareupdate");
     ASSERT_GT(page.width, 0);
-    RectF previous = rect("softwareupdate:status");
-    for (const char* name : {"softwareupdate:release",
-                             "softwareupdate:release:available",
+    // The section is the column holding the lines, so it starts after the status card and
+    // ends where its last line does; the lines themselves are what stack.
+    const RectF status = rect("softwareupdate:status");
+    const RectF section = rect("softwareupdate:release");
+    ASSERT_GT(section.width, 0);
+    EXPECT_GE(section.y, status.y + status.height - 0.5);
+    EXPECT_LE(section.x + section.width, page.x + page.width + 0.5);
+    RectF previous = status;
+    for (const char* name : {"softwareupdate:release:available",
                              "softwareupdate:release:name",
                              "softwareupdate:release:channel",
                              "softwareupdate:release:released",
@@ -304,6 +310,7 @@ TEST_F(SoftwareUpdatePageTest, TheReleaseLinesStayInsideThePage)
         EXPECT_LE(row.x + row.width, page.x + page.width + 0.5) << name;
         previous = row;
     }
+    EXPECT_GE(section.y + section.height, previous.y + previous.height - 0.5);
 
     // The button is inside its row, ending at the card's padding like a value does.
     const RectF notes = rect("softwareupdate:release:notes-row");
