@@ -39,17 +39,20 @@ sudo make install
 
 BSD-3-Clause; see [LICENSE](LICENSE).
 
-One file is not. `src/images/mori-bloom.svg` - the Mori Bloom the About page shows - is the
-artwork master from
-[`mori-boot-theme`](https://github.com/Morii-OS/mori-boot-theme/blob/main/artwork/svg/mori-bloom.svg),
-copied unchanged, and it carries that repository's GPL-3.0-or-later licence with it. The
-bloom is original to Mori OS and is drawn from the written description of the symbol in
-[`mori-os`](https://github.com/Morii-OS/mori-os)'s `PROJECT_VISION.md`; it is not derived
-from any third-party image. The copy here is byte-identical to the master so the mark cannot
-drift from the one the boot splash and the boot menu draw, which is also why a change to it
-belongs in `mori-boot-theme` rather than in this repository. The upstream eye logo this
-picture replaced - the mark of the desktop Mori derives from - is no longer installed by
-Settings.
+Nothing here carries another licence, and since 1.4 there is no artwork to carry one.
+Settings used to install `src/images/mori-bloom.svg`, a copy of a copy: the bloom in that
+file was drawn to a written description in another repository, then copied in here, and it
+declared that repository's GPL-3.0-or-later on a page of an otherwise BSD-3-Clause program.
+The About page now asks `cutefish::ui::branding` for the master, which
+[`mori-toolkit`](https://github.com/Morii-OS/mori-toolkit/tree/main/data/brand) installs
+with the desktop, and Settings ships no image of the mark at all - so the page draws the
+same measured artwork the menu bar, the login screen and the boot splash draw, in the ink
+this theme's ground needs, and a licence question about the mark is a question about one
+directory rather than four.
+
+The upstream eye logo the picture replaced - the mark of the desktop Mori derives from - is
+gone from the installed tree. What Settings does ship under `src/images/` is its own icons
+for its own controls.
 
 ## Part of Mori OS
 
