@@ -12,6 +12,7 @@
 #include <unistd.h>
 
 #include "pagetest.h"
+#include "ui/theme.h"
 #include "widgets/picture.h"
 
 using namespace cutefish::ui;
