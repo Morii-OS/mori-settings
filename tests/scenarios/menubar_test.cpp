@@ -4,6 +4,9 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <mutex>
 #include <string>
 #include <utility>
@@ -11,9 +14,17 @@
 
 #include "scenario.h"
 #include "service_thread.h"
+#include "ui/switch.h"
+#include "ui/theme.h"
+#include "widgets/card.h"
+#include "widgets/listrow.h"
+#include "widgets/sliderrow.h"
 
 using namespace cutefish::base;
 using namespace cutefish::ui;
+using settings::Card;
+using settings::ListRow;
+using settings::SliderRow;
 using settings::testing::ServiceThread;
 
 namespace {
@@ -21,80 +32,303 @@ namespace {
 struct FakeMenuBar
 {
     std::mutex mutex;
-    std::vector<std::pair<std::string, bool>> calls;
+    std::vector<std::pair<std::string, bool>> controls;
+    std::vector<int> radii;
+    std::vector<bool> backgrounds;
 };
+
+// Starts a menu bar for a test that needs one, answering the four methods the page sends.
+std::unique_ptr<ServiceThread> serveMenuBar(FakeMenuBar& fake)
+{
+    auto service = std::make_unique<ServiceThread>(
+            "org.cutefish.MenuBar", [&fake](dbus::Connection& bus) {
+                auto object = std::make_shared<dbus::Object>(&bus, "/MenuBar", "org.cutefish.MenuBar");
+                object->addMethod("setControlShown", [&fake](const std::string& control, bool shown) {
+                    std::lock_guard guard(fake.mutex);
+                    fake.controls.emplace_back(control, shown);
+                });
+                object->addMethod("setBackgroundShown", [&fake](bool shown) {
+                    std::lock_guard guard(fake.mutex);
+                    fake.backgrounds.push_back(shown);
+                });
+                object->addMethod("setCornerRadius", [&fake](int32_t radius) {
+                    std::lock_guard guard(fake.mutex);
+                    fake.radii.push_back(int(radius));
+                });
+                object->publish();
+                return object;
+            });
+    if (!service->start())
+        return nullptr;
+    return service;
+}
+
+// The shell's own file, written before the page reads it, and put back afterwards. The page
+// reads the bar's config when it is built - and it is built on every visit - so this is how
+// a page is shown a bar the user, or another program, already configured.
+class ShellConfigTest : public testing::Test
+{
+protected:
+    static void SetUpTestSuite()
+    {
+        if (const char* value = std::getenv("XDG_CONFIG_HOME"))
+            s_saved = value;
+        char directory[] = "/tmp/settings-menubar-config-XXXXXX";
+        s_directory = ::mkdtemp(directory);
+        std::filesystem::create_directories(s_directory + "/cutefish");
+        ::setenv("XDG_CONFIG_HOME", s_directory.c_str(), 1);
+        clear();
+    }
+
+    static void TearDownTestSuite()
+    {
+        if (s_saved.empty())
+            ::unsetenv("XDG_CONFIG_HOME");
+        else
+            ::setenv("XDG_CONFIG_HOME", s_saved.c_str(), 1);
+        std::error_code error;
+        std::filesystem::remove_all(s_directory, error);
+    }
+
+    static void write(const std::string& contents)
+    {
+        std::ofstream file(path());
+        file << contents;
+    }
+
+    static void clear() { std::filesystem::remove(path()); }
+
+    void reveal(TestDriver& driver, const std::string& name)
+    {
+        ASSERT_TRUE(scrollTo(driver, "page:menubar", name)) << name;
+    }
+
+private:
+    static std::string path() { return s_directory + "/cutefish/shell.conf"; }
+
+    inline static std::string s_directory;
+    inline static std::string s_saved;
+};
+
+// A row's switch, named after its row, as every switch on the page is.
+const Switch* switchOf(TestDriver& driver, const std::string& control)
+{
+    return driver.find<Switch>("menubar:" + control + "Switch");
+}
+
+bool isOn(TestDriver& driver, const std::string& control)
+{
+    const Switch* controlSwitch = switchOf(driver, control);
+    EXPECT_NE(controlSwitch, nullptr) << control;
+    return controlSwitch && controlSwitch->isChecked();
+}
+
+// The controls, in the order the bar lays them out.
+const char* const kControls[] = {"status",       "sound",  "brightness", "bluetooth", "network",
+                                 "network-speed", "battery", "notifications", "theme", "clock"};
 
 } // namespace
 
-TEST(MenuBarPage, ListsTheControls)
+TEST_F(ShellConfigTest, ListsEveryControlTheBarHas)
 {
     Scenario scenario("menubar");
     TestDriver& driver = scenario.driver;
-    EXPECT_EQ(driver.countShown("menubar:check"), 4u);
-    for (const char* control : {"wifi", "bluetooth", "battery", "sound"})
-        EXPECT_TRUE(driver.shows(std::string("menubar:") + control));
+    for (const char* control : kControls) {
+        const std::string name = std::string("menubar:") + control;
+        reveal(driver, name);
+        EXPECT_TRUE(driver.shows(name)) << control;
+        EXPECT_NE(switchOf(driver, control), nullptr) << control;
+    }
+    EXPECT_TRUE(driver.shows("menubar:cornerRadius"));
+    EXPECT_TRUE(driver.shows("menubar:background"));
+    reveal(driver, "menubar:note");
+    EXPECT_TRUE(driver.shows("menubar:note"));
 }
 
-TEST(MenuBarPage, AClickOnAnAvailableRowTellsTheMenuBar)
+// The rows are the bar's cells, so they are the bar's order: someone reading the list finds
+// the marks going by in the same order they see them across the top of the screen.
+TEST_F(ShellConfigTest, RowsAreInTheBarsOwnOrder)
+{
+    Scenario scenario("menubar");
+    const Card* card = scenario.driver.find<Card>("menubar:items");
+    ASSERT_NE(card, nullptr);
+    std::vector<std::string> names;
+    for (const auto& child : card->children()) {
+        if (const ListRow* row = dynamic_cast<const ListRow*>(child.get()))
+            names.push_back(row->name());
+    }
+    std::vector<std::string> wanted;
+    for (const char* control : kControls)
+        wanted.emplace_back(std::string("menubar:") + control);
+    EXPECT_EQ(names, wanted);
+}
+
+// A bar nobody configured is the bar 1.4 draws: the marks every machine has are on, and the
+// four that need a device, an interface or a choice are off. These are the shell's own
+// fallbacks, so the page describes the desktop the user is looking at rather than its own
+// opinion.
+TEST_F(ShellConfigTest, ShowsTheBarsOwnDefaults)
+{
+    Scenario scenario("menubar");
+    TestDriver& driver = scenario.driver;
+    for (const char* control : {"status", "sound", "network", "battery", "notifications", "clock"}) {
+        reveal(driver, std::string("menubar:") + control);
+        EXPECT_TRUE(isOn(driver, control)) << control;
+    }
+    for (const char* control : {"brightness", "bluetooth", "network-speed", "theme"}) {
+        reveal(driver, std::string("menubar:") + control);
+        EXPECT_FALSE(isOn(driver, control)) << control;
+    }
+    // The band is on, because 1.4's bar is a strip of glass across the top.
+    EXPECT_TRUE(isOn(driver, "background"));
+}
+
+// What the bar was told is what the page offers, including what this page never set.
+TEST_F(ShellConfigTest, ShowsWhatTheBarWasTold)
+{
+    write("[General]\nMenuBar/ShowBluetooth=true\nMenuBar/ShowSound=false\nMenuBar/CornerRadius=14\n");
+    Scenario scenario("menubar");
+    TestDriver& driver = scenario.driver;
+    reveal(driver, "menubar:bluetooth");
+    EXPECT_TRUE(isOn(driver, "bluetooth"));
+    EXPECT_FALSE(isOn(driver, "sound"));
+    const SliderRow* radius = driver.find<SliderRow>("menubar:cornerRadius");
+    ASSERT_NE(radius, nullptr);
+    EXPECT_DOUBLE_EQ(14, radius->value());
+}
+
+// A number past what the bar can draw is shown as the nearest thing it can draw, which is
+// what the bar itself draws, so the page and the desktop agree about the corners on screen.
+TEST_F(ShellConfigTest, AFittedValueIsShownRatherThanTheOneWritten)
+{
+    write("[General]\nMenuBar/CornerRadius=60\n");
+    Scenario scenario("menubar");
+    const SliderRow* radius = scenario.driver.find<SliderRow>("menubar:cornerRadius");
+    ASSERT_NE(radius, nullptr);
+    EXPECT_DOUBLE_EQ(20, radius->value());
+}
+
+TEST_F(ShellConfigTest, AnUnsetRadiusIsTheThemesOwn)
+{
+    clear();
+    Scenario scenario("menubar");
+    const SliderRow* radius = scenario.driver.find<SliderRow>("menubar:cornerRadius");
+    ASSERT_NE(radius, nullptr);
+    // Not zero: an unset key is the bar falling back to the theme, and a page showing 0 would
+    // say the corners are square about a band whose corners are not.
+    EXPECT_GT(radius->value(), 0);
+    EXPECT_DOUBLE_EQ(Theme::current().smallRadius, radius->value());
+}
+
+TEST_F(ShellConfigTest, AClickOnAnAvailableRowTellsTheMenuBar)
 {
     if (!settings::testing::hasSessionBus())
         GTEST_SKIP() << "no session bus";
+    clear();
     FakeMenuBar fake;
-    ServiceThread service("org.cutefish.MenuBar", [&fake](dbus::Connection& bus) {
-        auto object = std::make_shared<dbus::Object>(&bus, "/MenuBar", "org.cutefish.MenuBar");
-        object->addMethod("setControlShown", [&fake](const std::string& control, bool shown) {
-            std::lock_guard guard(fake.mutex);
-            fake.calls.emplace_back(control, shown);
-        });
-        object->publish();
-        return object;
-    });
-    ASSERT_TRUE(service.start());
+    std::unique_ptr<ServiceThread> service = serveMenuBar(fake);
+    ASSERT_NE(service, nullptr);
 
     Scenario scenario("menubar");
     TestDriver& driver = scenario.driver;
-    // The private bus has no BlueZ: the Bluetooth row is greyed out and
-    // takes no clicks, while Sound, which needs no hardware, does.
-    const View* bluetooth = driver.find("menubar:bluetooth");
-    ASSERT_NE(bluetooth, nullptr);
-    ASSERT_TRUE(TestDriver::waitFor([&] { return !bluetooth->isEnabled(); }));
-    driver.click("menubar:bluetooth");
-    driver.click("menubar:sound");
+    // The private bus has no BlueZ and no brightness service, so those rows are greyed out and
+    // take no clicks; the clock, which needs no hardware, does.
+    for (const char* control : {"bluetooth", "brightness"}) {
+        const std::string name = std::string("menubar:") + control;
+        reveal(driver, name);
+        const View* row = driver.find(name);
+        ASSERT_NE(row, nullptr) << control;
+        ASSERT_TRUE(TestDriver::waitFor([&] { return !row->isEnabled(); })) << control;
+        driver.click(name);
+    }
+    reveal(driver, "menubar:clock");
+    driver.click("menubar:clock");
     ASSERT_TRUE(TestDriver::waitFor([&] {
         std::lock_guard guard(fake.mutex);
-        return !fake.calls.empty();
+        return !fake.controls.empty();
     }));
     TestDriver::waitFor([] { return false; }, std::chrono::milliseconds(100));
     std::lock_guard guard(fake.mutex);
-    ASSERT_EQ(fake.calls.size(), 1u);
-    EXPECT_EQ(fake.calls[0].first, "sound");
+    ASSERT_EQ(fake.controls.size(), 1u);
+    // The name the shell's table takes - not the 1.2 spelling - and the state the row now
+    // shows: off, because the bar carries the clock before anyone says otherwise.
+    EXPECT_EQ(fake.controls[0].first, "clock");
+    EXPECT_FALSE(fake.controls[0].second);
 }
 
-TEST(MenuBarPage, TheBackgroundSwitchTellsTheMenuBar)
+TEST_F(ShellConfigTest, TheBackgroundSwitchTellsTheMenuBar)
 {
     if (!settings::testing::hasSessionBus())
         GTEST_SKIP() << "no session bus";
-    std::mutex mutex;
-    std::vector<bool> calls;
-    ServiceThread service("org.cutefish.MenuBar", [&](dbus::Connection& bus) {
-        auto object = std::make_shared<dbus::Object>(&bus, "/MenuBar", "org.cutefish.MenuBar");
-        object->addMethod("setBackgroundShown", [&](bool shown) {
-            std::lock_guard guard(mutex);
-            calls.push_back(shown);
-        });
-        object->publish();
-        return object;
-    });
-    ASSERT_TRUE(service.start());
+    clear();
+    FakeMenuBar fake;
+    std::unique_ptr<ServiceThread> service = serveMenuBar(fake);
+    ASSERT_NE(service, nullptr);
 
     Scenario scenario("menubar");
     TestDriver& driver = scenario.driver;
     ASSERT_TRUE(driver.shows("menubar:background"));
     driver.click("menubar:backgroundSwitch");
     ASSERT_TRUE(TestDriver::waitFor([&] {
-        std::lock_guard guard(mutex);
-        return !calls.empty();
+        std::lock_guard guard(fake.mutex);
+        return !fake.backgrounds.empty();
     }));
-    std::lock_guard guard(mutex);
-    EXPECT_EQ(calls.size(), 1u);
+    std::lock_guard guard(fake.mutex);
+    ASSERT_EQ(fake.backgrounds.size(), 1u);
+    EXPECT_FALSE(fake.backgrounds[0]);
+}
+
+// The slider is the bar's corners: its plates, and the menus and panels that hang from it.
+// It sends the number it shows, and nothing the bar cannot draw.
+TEST_F(ShellConfigTest, TheCornerRadiusSliderTellsTheMenuBar)
+{
+    if (!settings::testing::hasSessionBus())
+        GTEST_SKIP() << "no session bus";
+    clear();
+    FakeMenuBar fake;
+    std::unique_ptr<ServiceThread> service = serveMenuBar(fake);
+    ASSERT_NE(service, nullptr);
+
+    Scenario scenario("menubar");
+    TestDriver& driver = scenario.driver;
+    ASSERT_NE(driver.find<SliderRow>("menubar:cornerRadius"), nullptr);
+    // All the way to the right end, which is the roundest corner a 32 px band holds.
+    ASSERT_TRUE(driver.dragSlider("menubar:cornerRadius", 0.9, 1.0));
+    ASSERT_TRUE(TestDriver::waitFor([&] {
+        std::lock_guard guard(fake.mutex);
+        return !fake.radii.empty();
+    }));
+    TestDriver::waitFor([] { return false; }, std::chrono::milliseconds(600));
+    {
+        std::lock_guard guard(fake.mutex);
+        EXPECT_EQ(fake.radii, (std::vector<int>{20}));
+    }
+    EXPECT_DOUBLE_EQ(20, driver.find<SliderRow>("menubar:cornerRadius")->value());
+}
+
+// Dragging back to the left end is a decision rather than an unset: the bar goes
+// square-cornered, and the number the user chose stays after the page is opened again.
+TEST_F(ShellConfigTest, TheRadiusCanGoBackToSquare)
+{
+    if (!settings::testing::hasSessionBus())
+        GTEST_SKIP() << "no session bus";
+    write("[General]\nMenuBar/CornerRadius=20\n");
+    FakeMenuBar fake;
+    std::unique_ptr<ServiceThread> service = serveMenuBar(fake);
+    ASSERT_NE(service, nullptr);
+
+    Scenario scenario("menubar");
+    TestDriver& driver = scenario.driver;
+    ASSERT_TRUE(driver.dragSlider("menubar:cornerRadius", 0.1, 0.0));
+    ASSERT_TRUE(TestDriver::waitFor([&] {
+        std::lock_guard guard(fake.mutex);
+        return !fake.radii.empty();
+    }));
+    TestDriver::waitFor([] { return false; }, std::chrono::milliseconds(600));
+    {
+        std::lock_guard guard(fake.mutex);
+        ASSERT_FALSE(fake.radii.empty());
+        EXPECT_EQ(fake.radii.back(), 0);
+    }
+    EXPECT_DOUBLE_EQ(0, driver.find<SliderRow>("menubar:cornerRadius")->value());
 }

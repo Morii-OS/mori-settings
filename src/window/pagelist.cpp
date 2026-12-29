@@ -50,7 +50,9 @@ static std::vector<PageInfo> makePages()
          .keywords = trNoop("monitor, screen, resolution, refresh rate, scaling, brightness, rotation")});
     add({.id = "menubar", .name = "menubar", .title = trNoop("Menu Bar"), .icon = "menubar.svg",
          .iconColor = tint::grey, .group = 2,
-         .keywords = trNoop("top bar, controls, Wi-Fi, Bluetooth, battery, sound, volume")});
+         .keywords = trNoop("top bar, controls, Wi-Fi, Bluetooth, battery, sound, volume, corner radius, rounded, "
+                            "clock, date, time, notifications, dark mode, theme, network speed, bandwidth, upload, "
+                            "download, brightness, status items, indicators, menu bar items")});
     add({.id = "background", .name = "background", .title = trNoop("Wallpaper"), .icon = "wallpaper.svg",
          .iconColor = tint::sage, .group = 2,
          .keywords = trNoop("background, desktop picture, image")});
