@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "pages/menubar/menubarsettings.h"
 #include "scenario.h"
 #include "service_thread.h"
 #include "ui/switch.h"
@@ -66,26 +67,27 @@ std::unique_ptr<ServiceThread> serveMenuBar(FakeMenuBar& fake)
 // The shell's own file, written before the page reads it, and put back afterwards. The page
 // reads the bar's config when it is built - and it is built on every visit - so this is how
 // a page is shown a bar the user, or another program, already configured.
+//
+// The file is named through settings::shellconfig::setPath rather than XDG_CONFIG_HOME: the
+// toolkit does not read the XDG variables - paths.h says so, and home() is a cached getpwuid
+// answer - so an environment this test set would have left the page reading the session's real
+// shell.conf, and every expectation below would depend on how the build machine's desktop was
+// configured.
 class ShellConfigTest : public testing::Test
 {
 protected:
     static void SetUpTestSuite()
     {
-        if (const char* value = std::getenv("XDG_CONFIG_HOME"))
-            s_saved = value;
         char directory[] = "/tmp/settings-menubar-config-XXXXXX";
         s_directory = ::mkdtemp(directory);
-        std::filesystem::create_directories(s_directory + "/cutefish");
-        ::setenv("XDG_CONFIG_HOME", s_directory.c_str(), 1);
+        ASSERT_FALSE(s_directory.empty());
+        settings::shellconfig::setPath(path());
         clear();
     }
 
     static void TearDownTestSuite()
     {
-        if (s_saved.empty())
-            ::unsetenv("XDG_CONFIG_HOME");
-        else
-            ::setenv("XDG_CONFIG_HOME", s_saved.c_str(), 1);
+        settings::shellconfig::setPath({});
         std::error_code error;
         std::filesystem::remove_all(s_directory, error);
     }
@@ -104,10 +106,9 @@ protected:
     }
 
 private:
-    static std::string path() { return s_directory + "/cutefish/shell.conf"; }
+    static std::string path() { return s_directory + "/shell.conf"; }
 
     inline static std::string s_directory;
-    inline static std::string s_saved;
 };
 
 // A row's switch, named after its row, as every switch on the page is.

@@ -4,14 +4,20 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <set>
 #include <string>
 #include <vector>
 
+#include "pages/menubar/menubarsettings.h"
 #include "pages/menubar/menubarmetrics.h"
 
 using namespace settings::menubar;
+using settings::MenuBarSettings;
+using settings::shellconfig::setPath;
 
 namespace {
 
@@ -98,4 +104,79 @@ TEST(MenuBarMetrics, BandDefaultsOn)
     EXPECT_TRUE(kDefaultBackgroundShown);
     EXPECT_STREQ("MenuBar/ShowBackground", kBackgroundKey);
     EXPECT_STREQ("MenuBar/CornerRadius", kRadiusKey);
+}
+
+// shell.conf is [MenuBar] groups with the prefix taken off - the toolkit splits a dotted key
+// into a group and a key - so the model is read against a file of that shape, written by the
+// bar itself or by anyone else who knows it.
+class MenuBarSettingsTest : public testing::Test
+{
+protected:
+    void SetUp() override
+    {
+        char directory[] = "/tmp/settings-menubar-model-XXXXXX";
+        m_directory = ::mkdtemp(directory);
+        m_file = m_directory + "/shell.conf";
+        setPath(m_file);
+    }
+
+    void TearDown() override
+    {
+        setPath({});
+        std::error_code error;
+        std::filesystem::remove_all(m_directory, error);
+    }
+
+    void write(const std::string& contents)
+    {
+        std::ofstream out(m_file);
+        out << contents;
+    }
+
+    std::string m_directory;
+    std::string m_file;
+};
+
+// A bar nobody configured: the model reports the shell's own fallbacks rather than its opinion,
+// which is the only way the page can describe the desktop the user is looking at.
+TEST_F(MenuBarSettingsTest, AnUnconfiguredBarIsTheShells)
+{
+    write("");
+    const MenuBarSettings settings;
+    for (std::size_t i = 0; i < kControls.size(); ++i)
+        EXPECT_EQ(kControls[i].fallback, settings.isControlShown(i)) << kControls[i].name;
+    EXPECT_TRUE(settings.isBackgroundShown());
+    // Unset is not zero: only the page, which has a theme, can say what corners the bar draws.
+    EXPECT_EQ(MenuBarSettings::kUnsetCornerRadius, settings.cornerRadius());
+}
+
+TEST_F(MenuBarSettingsTest, AStatedFileIsWhatTheModelReports)
+{
+    write("[MenuBar]\nShowBluetooth=true\nShowSound=false\nShowStatus=false\nCornerRadius=14\n"
+                   "ShowBackground=false\n");
+    const MenuBarSettings settings;
+    EXPECT_TRUE(settings.isControlShown(3));  // bluetooth
+    EXPECT_FALSE(settings.isControlShown(1));  // sound
+    EXPECT_FALSE(settings.isControlShown(0));  // status
+    EXPECT_EQ(14, settings.cornerRadius());
+    EXPECT_FALSE(settings.isBackgroundShown());
+}
+
+// A number from another program is fitted to what the bar can draw, exactly as the bar fits it,
+// so the page cannot show one corner while the shell draws another.
+TEST_F(MenuBarSettingsTest, AValuePastTheRangeIsFitted)
+{
+    write("[MenuBar]\nCornerRadius=60\n");
+    EXPECT_EQ(kMaxCornerRadius, MenuBarSettings().cornerRadius());
+    write("[MenuBar]\nCornerRadius=-5\n");
+    EXPECT_EQ(kMinCornerRadius, MenuBarSettings().cornerRadius());
+}
+
+// A file that talks about other groups is not the bar's business.
+TEST_F(MenuBarSettingsTest, OtherGroupsDoNotBecomeControls)
+{
+    write("[General]\nShowBluetooth=true\nCornerRadius=2\n");
+    const MenuBarSettings settings;
+    EXPECT_FALSE(settings.isControlShown(3));
+    EXPECT_EQ(MenuBarSettings::kUnsetCornerRadius, settings.cornerRadius());
 }
