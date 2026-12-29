@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <functional>
@@ -297,10 +298,11 @@ TEST_F(SoftwareUpdatePageTest, TheReleaseLinesStayInsideThePage)
     EXPECT_GE(section.y, status.y + status.height - 0.5);
     EXPECT_LE(section.x + section.width, page.x + page.width + 0.5);
     RectF previous = status;
-    for (const char* name : {"softwareupdate:release:available",
-                             "softwareupdate:release:name",
+    for (const char* name : {"softwareupdate:release:name",
+                             "softwareupdate:release:available",
                              "softwareupdate:release:channel",
                              "softwareupdate:release:released",
+                             "softwareupdate:release:size",
                              "softwareupdate:release:notes",
                              "softwareupdate:release:notes-row"}) {
         SCOPED_TRACE(name);
@@ -327,4 +329,98 @@ TEST_F(SoftwareUpdatePageTest, TheReleaseLinesStayInsideThePage)
         window().grab();
         return !isShown(view("softwareupdate:release"));
     }));
+}
+
+// The release's own description, at the widths the window is allowed to be. Prose is the part of
+// this page that can outgrow a layout: a bullet the page could not wrap would run past the card,
+// and a section that grew without limit would push the metadata lines and the notes link off the
+// bottom of the page, where nobody scrolls to find out what they are installing.
+TEST_F(SoftwareUpdatePageTest, TheReleaseProseHoldsAtEveryWidth)
+{
+    const std::string longLine = "A release note long enough that it cannot fit on one line at "
+                                 "any width this window is allowed to be, which is the point.";
+    std::string features;
+    for (int n = 1; n <= 6; ++n) {
+        if (n != 1)
+            features += "\n";
+        features += "Feature " + std::to_string(n) + ": " + longLine;
+    }
+    service->release["intro"] = longLine;
+    service->release["features"] = features;
+    ASSERT_TRUE(openPage());
+    ASSERT_TRUE(waitFor([&] {
+        window().grab();
+        return isShown(view("softwareupdate:release:features"));
+    }));
+
+    double tallest = 0;
+    double shortest = 0;
+    for (const int width : {640, 900, 1440}) {
+        SCOPED_TRACE(width);
+        window().resize({double(width), 820});
+        window().grab();
+        const RectF page = rect("page:softwareupdate");
+        const RectF card = rect("softwareupdate:release:detail");
+        const RectF body = rect("softwareupdate:release:features");
+        ASSERT_GT(card.width, 0);
+        ASSERT_GT(body.width, 0);
+        // Inside the page, and the prose inside the card that carries it.
+        EXPECT_GE(card.x, page.x - 0.5);
+        EXPECT_LE(card.x + card.width, page.x + page.width + 0.5);
+        EXPECT_GE(body.x, card.x - 0.5);
+        EXPECT_LE(body.x + body.width, card.x + card.width + 0.5);
+
+        // The order a person reads the section in: the release, what it says about itself, then
+        // the metadata the archive also carried, then the link out to the full notes.
+        const RectF name = rect("softwareupdate:release:name");
+        const RectF intro = rect("softwareupdate:release:intro");
+        const RectF available = rect("softwareupdate:release:available");
+        const RectF size = rect("softwareupdate:release:size");
+        const RectF notes = rect("softwareupdate:release:notes-row");
+        EXPECT_GT(name.height, 0);
+        EXPECT_GE(intro.y, name.y + name.height - 0.5);
+        EXPECT_GE(body.y, intro.y + intro.height - 0.5);
+        EXPECT_GE(available.y, card.y + card.height - 0.5);
+        EXPECT_GE(size.y, available.y + available.height - 0.5);
+        EXPECT_GE(notes.y, size.y + size.height - 0.5);
+
+        // Wrapping, measured rather than asked for: the same text at a narrower width has to
+        // occupy more height, which is what a label that ellipsised instead would fail.
+        const double height = body.height;
+        tallest = std::max(tallest, height);
+        shortest = shortest == 0 ? height : std::min(shortest, height);
+        EXPECT_GT(height, 0);
+    }
+    EXPECT_GT(tallest, shortest * 1.5) << "the release prose did not wrap, it just got cut";
+}
+
+// A heading with nothing under it is a claim the index did not make. Every section of the
+// description hides itself when its list is empty, and the one sentence that says the archive
+// described nothing takes their place, so a blank space is never read as "nothing to report".
+TEST_F(SoftwareUpdatePageTest, NoReleaseHeadingStandsOverAnEmptyList)
+{
+    ASSERT_TRUE(openPage());
+    ASSERT_TRUE(waitFor([&] {
+        window().grab();
+        return isShown(view("softwareupdate:release:available"));
+    }));
+    for (const char* name : {"softwareupdate:release:features",
+                             "softwareupdate:release:improvements",
+                             "softwareupdate:release:fixes",
+                             "softwareupdate:release:security"}) {
+        SCOPED_TRACE(name);
+        EXPECT_FALSE(isShown(view(name))) << "shown with nothing published for it";
+    }
+    EXPECT_TRUE(isShown(view("softwareupdate:release:silent")));
+    // The fold controls go with their lists: a click that shows nothing is a broken control.
+    EXPECT_FALSE(isShown(view("softwareupdate:release:features:more")));
+
+    service->release["fixes"] = "One fix, and the heading earns its place.";
+    service->change();
+    ASSERT_TRUE(waitFor([&] {
+        window().grab();
+        return isShown(view("softwareupdate:release:fixes"));
+    }));
+    EXPECT_FALSE(isShown(view("softwareupdate:release:silent")));
+    EXPECT_FALSE(isShown(view("softwareupdate:release:features")));
 }
