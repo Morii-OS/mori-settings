@@ -21,3 +21,7 @@ jobs:
     uses: Morii-OS/.github/.github/workflows/build-component.yml@main
     with:
       dependencies: mori-icon-theme mori-toolkit mori-framework
+      # Temporary, for the 1.4 release branch only: the mark this build resolves
+      # comes from the toolkit's own release branch, which has not merged yet.
+      # Removed before mori/1.4 merges into main.
+      dependency-ref: mori/1.4
