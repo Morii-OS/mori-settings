@@ -6,6 +6,7 @@
 #include "pages/about/aboutinfo.h"
 #include "scenario.h"
 #include "ui/keys.h"
+#include "ui/label.h"
 #include "ui/text_field.h"
 
 using namespace cutefish::ui;
@@ -23,8 +24,27 @@ TEST(AboutPage, ShowsTheSystemRows)
 
 TEST(AboutPage, NamesTheSystemOnlyWhenNotCutefish)
 {
+    // On a Mori install the wordmark is the whole answer, and a line beneath it naming the
+    // desktop Mori derives from contradicts it.
     Scenario scenario("about");
-    EXPECT_EQ(scenario.driver.shows("about:running-on"), !settings::about::isCutefishSystem());
+    EXPECT_EQ(scenario.driver.shows("about:running-on"),
+              !settings::about::isCutefishSystem() && !settings::about::isMoriSystem());
+}
+
+// The heading names the system that is running, in its own name, and the mark above it is
+// Mori's; neither is the name or the logo of the project this desktop derives from.
+TEST(AboutPage, TheHeadingIsTheProductAndNothingElse)
+{
+    Scenario scenario("about");
+    auto* wordmark = scenario.driver.find<Label>("about:product");
+    ASSERT_NE(wordmark, nullptr);
+    EXPECT_EQ(wordmark->text(), settings::about::productName());
+    EXPECT_EQ(wordmark->text().find("Cutefish"), std::string::npos) << wordmark->text();
+    if (settings::about::isMoriSystem())
+        EXPECT_EQ(wordmark->text(), "Mori OS");
+    // The installed version is on the page, taken from the system's own record rather than
+    // written into this application.
+    EXPECT_FALSE(settings::about::prettyProductName().empty());
 }
 
 TEST(AboutPage, EditsTheDeviceName)

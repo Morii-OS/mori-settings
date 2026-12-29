@@ -11,7 +11,7 @@
 
 namespace settings {
 
-// The path of one of settings' installed files, such as "images/logo.svg".
+// The path of one of settings' installed files, such as "images/mori-bloom.svg".
 std::string dataPath(const std::string& name);
 // Where dataPath() looks; tests point it at the source tree.
 void setDataDirectory(std::string directory);
@@ -24,6 +24,7 @@ public:
     explicit Picture(std::string path = {});
 
     void setPath(std::string path);
+    const std::string& path() const { return m_path; }
     void setTint(std::optional<cutefish::ui::ColorRecipe> tint);
     void setCornerRadius(double radius);
 
