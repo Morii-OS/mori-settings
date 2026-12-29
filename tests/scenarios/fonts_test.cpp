@@ -65,9 +65,11 @@ TEST_F(FontsTest, NamesTheWeightTheServiceHolds)
 {
     setWeight(600);
     ASSERT_TRUE(service->start());
-    scenario.emplace("fonts");
-    EXPECT_EQ(combo("fonts:weight")->count(), 4);
-    EXPECT_EQ(combo("fonts:weight")->currentText(), "Semibold");
+    scenario.emplace("appearance", "fonts");
+    const settings::RowComboBox* weight = combo("fonts:weight");
+    ASSERT_NE(weight, nullptr);
+    EXPECT_EQ(weight->count(), 4);
+    EXPECT_EQ(weight->currentText(), "Semibold");
 
     setWeight(400);
     scenario.reset();
@@ -75,8 +77,10 @@ TEST_F(FontsTest, NamesTheWeightTheServiceHolds)
     settings::testing::waitForNameGone("org.cutefish.Services");
 
     // With no service to answer, the default is what the row says.
-    scenario.emplace("fonts");
-    EXPECT_EQ(combo("fonts:weight")->currentText(), "Regular (Default)");
+    scenario.emplace("appearance", "fonts");
+    const settings::RowComboBox* without = combo("fonts:weight");
+    ASSERT_NE(without, nullptr);
+    EXPECT_EQ(without->currentText(), "Regular (Default)");
 }
 
 // Picking a weight is a call to the appearance service, which is the only thing
@@ -84,7 +88,7 @@ TEST_F(FontsTest, NamesTheWeightTheServiceHolds)
 TEST_F(FontsTest, ChoosingAWeightAsksTheService)
 {
     ASSERT_TRUE(service->start());
-    scenario.emplace("fonts");
+    scenario.emplace("appearance", "fonts");
     TestDriver& driver = scenario->driver;
     ASSERT_TRUE(scrollTo(driver, "page:fonts", "fonts:weight"));
 
@@ -93,7 +97,10 @@ TEST_F(FontsTest, ChoosingAWeightAsksTheService)
     ASSERT_TRUE(driver.choosePopupItem("Bold"));
     ASSERT_TRUE(TestDriver::waitFor([&] { return weight() == 700; }));
     // The row repeats what the service now holds, rather than what was clicked.
-    EXPECT_TRUE(TestDriver::waitFor([&] { return combo("fonts:weight")->currentText() == "Bold"; }));
+    EXPECT_TRUE(TestDriver::waitFor([&] {
+        const settings::RowComboBox* box = combo("fonts:weight");
+        return box && box->currentText() == "Bold";
+    }));
 }
 
 // The page shows the text the choice made: the sample lines are drawn by the theme
@@ -101,8 +108,9 @@ TEST_F(FontsTest, ChoosingAWeightAsksTheService)
 TEST_F(FontsTest, PreviewsTheTextItIsShowing)
 {
     ASSERT_TRUE(service->start());
-    scenario.emplace("fonts");
+    scenario.emplace("appearance", "fonts");
     TestDriver& driver = scenario->driver;
+    ASSERT_TRUE(scrollTo(driver, "page:fonts", "fonts:previewSentence"));
     EXPECT_TRUE(driver.shows("fonts:preview"));
     EXPECT_EQ(driver.text("fonts:previewSentence"), "Pack my box with five dozen liquor jugs, 0123456789.");
 }
@@ -110,7 +118,7 @@ TEST_F(FontsTest, PreviewsTheTextItIsShowing)
 TEST_F(FontsTest, LeavesTheOtherChoicesAlone)
 {
     ASSERT_TRUE(service->start());
-    scenario.emplace("fonts");
+    scenario.emplace("appearance", "fonts");
     TestDriver& driver = scenario->driver;
     ASSERT_TRUE(scrollTo(driver, "page:fonts", "fonts:weight"));
 
