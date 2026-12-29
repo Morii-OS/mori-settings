@@ -5,6 +5,7 @@
 #include "cutefish/networkmanager/connections.h"
 #include "cutefish/networkmanager/handler.h"
 #include "ui/cell_layout.h"
+#include "window/pagetints.h"
 #include "widgets/card.h"
 #include "widgets/listrow.h"
 #include "widgets/rowicon.h"
@@ -30,17 +31,17 @@ public:
         Card* card = content()->addChild<Card>(Card::Style::List);
         NavigationItem* vpn = card->addChild<NavigationItem>(tr("VPN"));
         vpn->setName("network:vpn");
-        vpn->setLeading<RowIcon>("network-vpn", Color::rgb(0x48484C));
+        vpn->setLeading<RowIcon>("network-vpn", tint::graphite);
         vpn->onClicked = [this] { settingsWindow().pushPage("vpn"); };
 
         NavigationItem* proxy = card->addChild<NavigationItem>(tr("Proxy"));
         proxy->setName("network:proxy");
-        proxy->setLeading<RowIcon>("proxy.svg", Color::rgb(0x0067FF));
+        proxy->setLeading<RowIcon>("proxy.svg", tint::blue);
         proxy->onClicked = [this] { settingsWindow().pushPage("proxy"); };
 
         m_hotspot = card->addChild<NavigationItem>(tr("Hotspot"));
         m_hotspot->setName("network:hotspot");
-        m_hotspot->setLeading<RowIcon>("network-wireless-hotspot", Color::rgb(0x2EBC6B));
+        m_hotspot->setLeading<RowIcon>("network-wireless-hotspot", tint::green);
         m_hotspot->onClicked = [this] { settingsWindow().pushPage("hotspot"); };
 
         m_subscriptions.push_back(m_enabled.changed.connect([this] { update(); }));

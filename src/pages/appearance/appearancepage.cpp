@@ -9,6 +9,7 @@
 #include "base/i18n.h"
 #include "cutefish/appearance/appearance.h"
 #include "ui/icon.h"
+#include "window/pagetints.h"
 #include "ui/layout.h"
 #include "ui/cell_layout.h"
 #include "ui/painter.h"
@@ -212,9 +213,9 @@ public:
 
         Card* links = content()->addChild<Card>(Card::Style::List);
         const std::array<std::tuple<const char*, const char*, Color, const char*>, 3> pages = {
-                std::tuple{tr("Fonts"), "fonts.svg", Color::rgb(0xFE8433), "fonts"},
-                {tr("Icon Theme"), "icontheme.svg", Color::rgb(0x2EC347), "icontheme"},
-                {tr("Cursor Style"), "cursor.svg", Color::rgb(0x3385FF), "cursortheme"}};
+                std::tuple{tr("Fonts"), "fonts.svg", tint::orange, "fonts"},
+                {tr("Icon Theme"), "icontheme.svg", tint::green, "icontheme"},
+                {tr("Cursor Style"), "cursor.svg", tint::sky, "cursortheme"}};
         for (const auto& [title, icon, tint, id] : pages) {
             NavigationItem* item = links->addChild<NavigationItem>(title);
             item->setLeading<RowIcon>(icon, tint);
