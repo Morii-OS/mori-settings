@@ -135,7 +135,7 @@ static std::vector<PageInfo> makePages()
          .iconColor = tint::green,
          .keywords = trNoop("tethering, share internet, access point, Wi-Fi, wireless"), .parentId = "network"});
     add({.id = "fonts", .title = trNoop("Fonts"), .icon = "fonts.svg", .iconColor = tint::orange,
-         .keywords = trNoop("general font, fixed font, font size, anti-aliasing, hinting"), .parentId = "appearance"});
+         .keywords = trNoop("general font, fixed font, font size, text weight, bold, medium, anti-aliasing, hinting"), .parentId = "appearance"});
     add({.id = "icontheme", .title = trNoop("Icon Theme"), .icon = "icontheme.svg", .iconColor = tint::green,
          .keywords = trNoop("icons"), .parentId = "appearance"});
     add({.id = "cursortheme", .title = trNoop("Cursor Style"), .icon = "cursor.svg", .iconColor = tint::sky,
