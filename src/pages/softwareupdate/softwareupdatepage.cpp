@@ -348,6 +348,119 @@ static std::string needsAttentionReason(const SoftwareUpdate& update)
     return tr("Updates will not install until the package system can be checked.");
 }
 
+// How many lines of one kind of release note the page shows before folding the rest away.
+// The page's job is the decision whether to install, not the reading of a changelog: what is
+// below the fold stays on the page one click away, and every line is at the release's own
+// notes page, which the section below the description links to.
+static constexpr std::size_t kProseFold = 4;
+
+// The list mori-update publishes for one part of a release. The service joins the lines
+// debian/publish.sh stamped into the signed index because the Release property is a map of
+// strings, so splitting them again is the page's job. A part the index says nothing about
+// comes back empty rather than as one blank line.
+static std::vector<std::string> releaseLines(const std::string& joined)
+{
+    std::vector<std::string> lines;
+    std::size_t start = 0;
+    while (start <= joined.size()) {
+        const std::size_t end = joined.find('\n', start);
+        std::string line = joined.substr(start, end == std::string::npos ? std::string::npos : end - start);
+        // Padding a line with whitespace is how a text file gets written, not what a reader
+        // wants: leading spaces would indent a bullet and trailing ones would widen a line
+        // the wrap then has to break.
+        const std::size_t first = line.find_first_not_of(" \t\r");
+        const std::size_t last = line.find_last_not_of(" \t\r");
+        if (first != std::string::npos)
+            lines.push_back(line.substr(first, last - first + 1));
+        if (end == std::string::npos)
+            break;
+        start = end + 1;
+    }
+    return lines;
+}
+
+// One part of what a release says it contains: a heading, the lines the signed index carried
+// under it, and the control that shows the rest when there are more than a fold's worth. The
+// words here are the archive's, published inside the same signature as the packages - a
+// heading with no lines under it is taken away rather than left saying nothing, because the
+// difference between "this release fixed three things" and "the index does not say" is the
+// whole reason the section exists.
+class ReleaseNotes : public ColumnLayout
+{
+public:
+    explicit ReleaseNotes(std::string heading)
+    {
+        setSpacing(metrics::textSpacing);
+        setLayoutHints({.fillWidth = true});
+        m_caption = addChild<Label>(std::move(heading));
+        m_caption->setWeight(600);
+        m_caption->setLayoutHints({.fillWidth = true});
+        m_body = addChild<SecondaryLabel>();
+        m_body->setWrap(true);
+        m_body->setLayoutHints({.fillWidth = true});
+        m_fold = addChild<LinkLabel>(tr("Show more"));
+        m_fold->onClicked = [this] { show(!m_showAll); };
+    }
+
+    void setLines(std::vector<std::string> lines)
+    {
+        m_lines = std::move(lines);
+        draw();
+    }
+
+    // A fold left open by a release nobody read any more would say "Show less" above a
+    // shorter list, so the page closes the sections when the release they describe changes.
+    void setShown(bool shown) { m_showAll = shown; }
+
+    bool hasLines() const { return !m_lines.empty(); }
+
+    Label* caption() const { return m_caption; }
+    Label* body() const { return m_body; }
+    LinkLabel* fold() const { return m_fold; }
+
+private:
+    void show(bool shown)
+    {
+        m_showAll = shown;
+        draw();
+    }
+
+    void draw()
+    {
+        const std::size_t taken = m_showAll ? m_lines.size() : std::min(m_lines.size(), kProseFold);
+        std::string body;
+        for (std::size_t i = 0; i < taken; ++i) {
+            if (i != 0)
+                body += '\n';
+            // One bullet per line: set as running text, four separate claims about a release
+            // read as one sentence that went on too long.
+            body += "• " + m_lines[i];
+        }
+        m_body->setText(body);
+        m_body->setVisible(!body.empty());
+        setVisible(!m_lines.empty());
+        const std::size_t rest = m_lines.size() > kProseFold ? m_lines.size() - kProseFold : 0;
+        // The control stays while there is anything on the other side of it, so a list that
+        // was opened can be closed again without scrolling for the end of it.
+        m_fold->setVisible(rest > 0);
+        if (rest == 0)
+            return;
+        if (m_showAll)
+            m_fold->setText(tr("Show less"));
+        else {
+            // TRANSLATORS: {n} is how many more lines this part of the release description
+            // holds than the four the page shows by default.
+            m_fold->setText(format(tr("Show {n} more"), {{"n", std::to_string(rest)}}));
+        }
+    }
+
+    Label* m_caption;
+    SecondaryLabel* m_body;
+    LinkLabel* m_fold;
+    std::vector<std::string> m_lines;
+    bool m_showAll = false;
+};
+
 class SoftwareUpdatePage : public Page
 {
 public:
@@ -371,15 +484,58 @@ public:
         m_releaseSection->setLayoutHints({.fillWidth = true});
         m_releaseSection->addChild<SectionLabel>(tr("Release"))
                 ->setMargins({metrics::cardHorizontalPadding, 0, metrics::s, 0});
+        // The release first as a thing a person reads: its own name for itself, a sentence
+        // about it, then what it adds, what it makes better and what it repairs. Above the
+        // lines of metadata because the prose is what decides an install and "nightly" does
+        // not, and every word in it came out of the signed index rather than out of this
+        // application - a release that says nothing is shown saying nothing.
+        Card* detail = m_releaseSection->addChild<Card>(Card::Style::Padded);
+        detail->setName("softwareupdate:release:detail");
+        m_releaseName = detail->addChild<Label>();
+        m_releaseName->setName("softwareupdate:release:name");
+        m_releaseName->setFontSize(metrics::points(15));
+        m_releaseName->setWeight(600);
+        m_releaseName->setWrap(true);
+        m_releaseName->setLayoutHints({.fillWidth = true});
+        m_releaseIntro = detail->addChild<SecondaryLabel>();
+        m_releaseIntro->setName("softwareupdate:release:intro");
+        m_releaseIntro->setWrap(true);
+        m_releaseIntro->setLayoutHints({.fillWidth = true});
+        m_features = detail->addChild<ReleaseNotes>(tr("New features"));
+        m_features->setName("softwareupdate:release:features");
+        m_features->fold()->setName("softwareupdate:release:features:more");
+        m_improvements = detail->addChild<ReleaseNotes>(tr("Improvements"));
+        m_improvements->setName("softwareupdate:release:improvements");
+        m_improvements->fold()->setName("softwareupdate:release:improvements:more");
+        m_fixes = detail->addChild<ReleaseNotes>(tr("Bug fixes"));
+        m_fixes->setName("softwareupdate:release:fixes");
+        m_fixes->fold()->setName("softwareupdate:release:fixes:more");
+        // Security is not prose a release chose to publish. It is the index's own flag on the
+        // packages pending on this machine, which is why it is built from the pending set here
+        // rather than from a line in release-info that nothing had to check.
+        m_security = detail->addChild<ReleaseNotes>(tr("Security fixes"));
+        m_security->setName("softwareupdate:release:security");
+        m_security->fold()->setName("softwareupdate:release:security:more");
+        m_releaseQuiet = detail->addChild<SecondaryLabel>();
+        m_releaseQuiet->setName("softwareupdate:release:silent");
+        m_releaseQuiet->setWrap(true);
+        m_releaseQuiet->setLayoutHints({.fillWidth = true});
+        m_releaseQuiet->setText(
+                tr("This release does not describe itself. The archive names its version and "
+                   "nothing else about it."));
+        m_releaseQuiet->setVisible(false);
         Card* releaseCard = m_releaseSection->addChild<Card>(Card::Style::List);
         m_available = releaseCard->addChild<InfoRow>(tr("Available version"));
         m_available->setName("softwareupdate:release:available");
-        m_availableRow = releaseCard->addChild<InfoRow>(tr("Release name"));
-        m_availableRow->setName("softwareupdate:release:name");
         m_channel = releaseCard->addChild<InfoRow>(tr("Channel"));
         m_channel->setName("softwareupdate:release:channel");
         m_released = releaseCard->addChild<InfoRow>(tr("Released"));
         m_released->setName("softwareupdate:release:released");
+        // What the install costs to download, from the size the index gave each pending
+        // package. On this card rather than beside the button, because it is a fact about the
+        // release and the button keeps its place whatever the total turns out to be.
+        m_downloadSize = releaseCard->addChild<InfoRow>(tr("Download size"));
+        m_downloadSize->setName("softwareupdate:release:size");
         m_notesUrl = releaseCard->addChild<InfoRow>(tr("Release notes"));
         m_notesUrl->setName("softwareupdate:release:notes");
         // A Button is not a value, so it gets a row of its own rather than an InfoRow
@@ -574,6 +730,31 @@ private:
         m_confirm->show();
     }
 
+    // The security fixes among what is pending, in the index's own words: the flagged package
+    // and the note that says what it closes. Nothing here is a release's description of itself,
+    // which is why the section can be trusted to mean "on this machine". A service old enough
+    // to publish a count but not the flagged packages gives the page the count, and the page
+    // says that rather than showing a heading over an empty list.
+    std::vector<std::string> securityLines() const
+    {
+        std::vector<std::string> lines;
+        for (const SoftwareUpdate::Detail& detail : m_update.details()) {
+            if (!detail.security)
+                continue;
+            lines.push_back(detail.securityNote.empty()
+                                    ? detail.name
+                                    : detail.name + " · " + detail.securityNote);
+        }
+        if (lines.empty() && m_update.securityCount() > 0) {
+            // TRANSLATORS: {n} is how many pending updates Mori's signed index flagged as
+            // security fixes, on a service too old to name them.
+            lines.push_back(trn("{n} pending update is flagged by Mori as a security fix",
+                                "{n} pending updates are flagged by Mori as security fixes",
+                                uint64_t(m_update.securityCount())));
+        }
+        return lines;
+    }
+
     // Hands the notes to whatever this desktop has for https links. Settings neither fetches
     // nor renders them: the address has already been allowlisted to Mori's own release pages
     // by SoftwareUpdate::releaseNotes(), and a browser is the application that shows a web
@@ -686,10 +867,39 @@ private:
         // labelled.
         const bool knowsRelease = !m_update.release().empty();
         m_releaseSection->setVisible(knowsRelease);
+        // A release that names itself gets a title. One that only got a number gets the row
+        // under it, and no line of text invented here to fill the space above.
+        m_releaseName->setText(m_update.releaseName());
+        m_releaseName->setVisible(!m_update.releaseName().empty());
+        const std::string intro = m_update.releaseField("intro");
+        m_releaseIntro->setText(intro);
+        m_releaseIntro->setVisible(!intro.empty());
+        // Opening a fold is a decision about one release's list. A newer release arriving with
+        // the sections still open would show a longer list than the person asked for.
+        const std::string seen = m_update.releaseVersion() + '\1' + intro
+                + '\1' + m_update.releaseField("features") + '\1'
+                + m_update.releaseField("improvements") + '\1' + m_update.releaseField("fixes");
+        if (seen != m_shownProse) {
+            m_shownProse = seen;
+            for (ReleaseNotes* notes : {m_features, m_improvements, m_fixes, m_security})
+                notes->setShown(false);
+        }
+        m_features->setLines(releaseLines(m_update.releaseField("features")));
+        m_improvements->setLines(releaseLines(m_update.releaseField("improvements")));
+        m_fixes->setLines(releaseLines(m_update.releaseField("fixes")));
+        m_security->setLines(securityLines());
+        // The difference between an archive that describes its release and one that does not
+        // has to be visible, because a heading over nothing reads as a release with nothing in
+        // it rather than as an index that was never asked.
+        m_releaseQuiet->setVisible(intro.empty() && !m_features->hasLines() && !m_improvements->hasLines()
+                                   && !m_fixes->hasLines() && !m_security->hasLines());
         m_available->setValue(m_update.releaseVersion());
-        m_availableRow->setValue(m_update.releaseName());
         m_channel->setValue(m_update.releaseChannel());
         m_released->setValue(readableTime(m_update.releaseDate()));
+        std::uint64_t total = 0;
+        for (const SoftwareUpdate::Update& one : m_update.updates())
+            total += one.size;
+        m_downloadSize->setValue(total > 0 ? byteSize(total) : std::string());
         // The link is offered only when the updater kept it, which is only when it is an
         // https address on Mori's own release pages.
         const std::string notes = m_update.releaseNotes();
@@ -838,6 +1048,9 @@ private:
     std::vector<std::string> m_shownBroken;
     std::vector<SoftwareUpdate::Ahead> m_shownAhead;
     std::string m_shownNotes;
+    // Which release's prose is on the page, so a new one starts folded rather than keeping the
+    // old one's open lists.
+    std::string m_shownProse;
     std::vector<SoftwareUpdate::Record> m_shownHistory;
     // Kept so a reply that arrives after the page went away - the registry still reading,
     // the runtime taking its time - finds nothing to talk to.
@@ -845,10 +1058,17 @@ private:
 
     StatusRow* m_status;
     ColumnLayout* m_releaseSection;
+    Label* m_releaseName;
+    SecondaryLabel* m_releaseIntro;
+    ReleaseNotes* m_features;
+    ReleaseNotes* m_improvements;
+    ReleaseNotes* m_fixes;
+    ReleaseNotes* m_security;
+    SecondaryLabel* m_releaseQuiet;
     InfoRow* m_available;
-    InfoRow* m_availableRow;
     InfoRow* m_channel;
     InfoRow* m_released;
+    InfoRow* m_downloadSize;
     InfoRow* m_notesUrl;
     ListRow* m_notesRow;
     Button* m_openNotes;

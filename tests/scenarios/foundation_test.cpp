@@ -37,6 +37,9 @@ TEST(Foundation, HistoryGoesBackAndForward)
     EXPECT_FALSE(canGoBack(driver));
     open(driver, "sidebar:display");
     open(driver, "sidebar:dock");
+    // The two dock sizes are two rows now, so the step into Hot Corners is no longer in the
+    // first screenful of the page; a user scrolls the page to it, and so does this.
+    ASSERT_TRUE(scrollTo(driver, "page:dock", "dock:hotcorners"));
     driver.click("dock:hotcorners");
     EXPECT_TRUE(driver.shows("page:hotcorners"));
     driver.click("window:back");
@@ -55,6 +58,7 @@ TEST(Foundation, LanguageChangeMakesThePageAgain)
 {
     Scenario scenario("dock");
     TestDriver& driver = scenario.driver;
+    ASSERT_TRUE(scrollTo(driver, "page:dock", "dock:hotcorners"));
     driver.click("dock:hotcorners");
     const View* before = driver.find("page:hotcorners");
     Application::instance()->languageChanged.emit();

@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <memory>
 
 #include "pagetest.h"
@@ -12,6 +13,8 @@
 #include "ui/window.h"
 #include "widgets/card.h"
 #include "widgets/listrow.h"
+#include "window/pagelist.h"
+#include "window/pagetints.h"
 #include "window/settingswindow.h"
 
 using namespace cutefish::ui;
@@ -75,6 +78,24 @@ TEST(ListRow, KeepsTheRowHeights)
         for (const View* control : {static_cast<View*>(toggle->control()), static_cast<View*>(field->field())}) {
             const RectF bounds = control->geometry();
             EXPECT_NEAR(bounds.y + bounds.height / 2, 20, 1 / scale);
+        }
+    }
+}
+
+// The sidebar's pane tints are a set held in one file, not a number each page brought with it.
+// The list had accumulated sixteen literals, six of them blues no screen tells apart and the
+// same grey written twice; every entry now takes one of twelve, and taking one is checked here
+// rather than remembered by whoever adds the next page.
+TEST(Foundation, PaneTintsComeFromTheSet)
+{
+    for (const PageInfo& page : pages()) {
+        EXPECT_TRUE(std::find(tint::all.begin(), tint::all.end(), page.iconColor) != tint::all.end())
+                << page.id << " has a tint of its own";
+    }
+    // A set with two members a screen cannot separate is a set with a mistake in it.
+    for (size_t i = 0; i < tint::all.size(); ++i) {
+        for (size_t j = i + 1; j < tint::all.size(); ++j) {
+            EXPECT_NE(tint::all[i], tint::all[j]) << i << ' ' << j;
         }
     }
 }

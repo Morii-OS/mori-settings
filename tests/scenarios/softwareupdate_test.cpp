@@ -75,6 +75,15 @@ struct SoftwareUpdatePageTest : ::testing::Test
 
     TestDriver& driver() { return scenario->driver; }
 
+    // The page describes the release before it lists the packages, so a control below that
+    // account is reached the way a person reaches it: scroll the page until the control shows
+    // whole, then click it.
+    void clickOnPage(const std::string& name)
+    {
+        scrollTo(driver(), "page:softwareupdate", name);
+        driver().click(name);
+    }
+
     bool openPage()
     {
         scenario.emplace("general");
@@ -87,6 +96,16 @@ struct SoftwareUpdatePageTest : ::testing::Test
     bool inGeneral() { return driver().shows("general:softwareupdate"); }
     std::string text(const std::string& name) { return driver().shows(name) ? driver().text(name) : std::string(); }
     std::vector<std::string> texts(const std::string& name) { return driver().texts(name); }
+    // Everything a release section shows, as one string: the heading and the body of the
+    // section named, so a test can ask what order the lines came in rather than which widget
+    // happened to hold them.
+    std::string proseOf(const std::string& name)
+    {
+        std::string all;
+        for (const std::string& one : driver().texts(name))
+            all += one + "\n";
+        return all;
+    }
     // The value column of a read-only line: an InfoRow's own label is the name of the line
     // and the text after it is what the updater reported, so a test comparing two values
     // compares those rather than the whole rows.
@@ -150,7 +169,7 @@ TEST_F(SoftwareUpdatePageTest, InstallsAndSuggestsARestart)
 
     // The button beside the list's title checks again.
     EXPECT_TRUE(driver().shows("softwareupdate:check"));
-    driver().click("softwareupdate:check");
+    clickOnPage("softwareupdate:check");
     ASSERT_TRUE(waitFor([&] { return service->calls == std::vector<std::string>{"Check"}; }));
     service->calls.clear();
     driver().click("softwareupdate:action");
@@ -241,7 +260,7 @@ TEST_F(SoftwareUpdatePageTest, NamesTheArchiveItTrusts)
     ASSERT_TRUE(daily);
     EXPECT_TRUE(daily->isChecked());
     service->calls.clear();
-    driver().click("softwareupdate:autoSwitch");
+    clickOnPage("softwareupdate:autoSwitch");
     ASSERT_TRUE(waitFor([&] { return service->calls == std::vector<std::string>{"SetAutomatic:0"}; }));
     ASSERT_TRUE(waitFor([&] { return !daily->isChecked(); }));
 
@@ -378,7 +397,7 @@ TEST_F(SoftwareUpdatePageTest, SaysSoWhenTheServiceRefuses)
 
     // The switch is refused the same way, and goes back to what the service says.
     service->calls.clear();
-    driver().click("softwareupdate:autoSwitch");
+    clickOnPage("softwareupdate:autoSwitch");
     ASSERT_TRUE(waitFor([&] { return calls("SetAutomatic:0") == 1; }));
     EXPECT_TRUE(waitFor([&] {
         driver().layout();
@@ -426,6 +445,206 @@ TEST_F(SoftwareUpdatePageTest, NamesTheReleaseTheArchiveOffered)
     }));
 }
 
+// Everything the release section says about what a release contains is a value the archive
+// published inside its signature. The page writes none of it: a Mori 1.2 index says nothing
+// about itself, and a page with something to say in that space would be a page making things
+// up about a release it has not been told about.
+TEST_F(SoftwareUpdatePageTest, ShowsWhatTheSignedIndexSaysIsInTheRelease)
+{
+    service->release["intro"] = "A release that describes itself before anybody installs it.";
+    service->release["features"] = "The dock sets its icon size and its background size apart.\n"
+                                   "The About page shows the Mori Bloom.";
+    service->release["improvements"] = "The update page says which release it is offering.";
+    service->release["fixes"] = "Changing one dock size no longer overwrites the other.";
+    ASSERT_TRUE(openPage());
+    ASSERT_TRUE(waitFor([&] { return driver().shows("softwareupdate:release:features"); }));
+
+    EXPECT_TRUE(anyContains(texts("softwareupdate:release:name"), "Mori OS 1.2.0 Validation"));
+    EXPECT_TRUE(anyContains(texts("softwareupdate:release:intro"),
+                            "A release that describes itself before anybody installs it."));
+    // One bullet per line, in the order the index numbered them: the page does not sort a
+    // release's own list, which would be the page deciding what matters first.
+    const std::string prose = proseOf("softwareupdate:release:features");
+    EXPECT_TRUE(prose.find("\u2022 The dock sets its icon size and its background size apart.")
+                != std::string::npos) << prose;
+    EXPECT_TRUE(prose.find("\u2022 The About page shows the Mori Bloom.") != std::string::npos) << prose;
+    EXPECT_LT(prose.find("The dock sets"), prose.find("The About page shows")) << prose;
+    EXPECT_TRUE(anyContains(texts("softwareupdate:release:improvements"),
+                            "\u2022 The update page says which release it is offering."));
+    EXPECT_TRUE(anyContains(texts("softwareupdate:release:fixes"),
+                            "\u2022 Changing one dock size no longer overwrites the other."));
+    // Two pending packages, 1 MB and 3 MB, as the index weighed them.
+    EXPECT_TRUE(contains(texts("softwareupdate:release:size"), "4 MB"));
+
+    // A newer release replaces the words as it replaces the version, and the fold a person
+    // left open on the old list is not carried over as a decision about the new one.
+    service->release["version"] = "1.3.0";
+    service->release["features"] = "Something else entirely.";
+    service->change();
+    ASSERT_TRUE(waitFor([&] {
+        driver().layout();
+        return contains(texts("softwareupdate:release:available"), "1.3.0");
+    }));
+    EXPECT_TRUE(anyContains(texts("softwareupdate:release:features"), "\u2022 Something else entirely."));
+}
+
+// More lines than the page shows at once stay on the page - behind one click, rather than
+// scrolled past or, worse, dropped. The fold is what keeps the section from being the wall of
+// text the page exists to avoid.
+TEST_F(SoftwareUpdatePageTest, FoldsAReleaseTooLongToShowAtOnce)
+{
+    std::string features;
+    for (int n = 1; n <= 6; ++n) {
+        if (n != 1)
+            features += '\n';
+        features += "Feature " + std::to_string(n);
+    }
+    service->release["features"] = features;
+    ASSERT_TRUE(openPage());
+    ASSERT_TRUE(waitFor([&] { return driver().shows("softwareupdate:release:features:more"); }));
+
+    const std::string folded = proseOf("softwareupdate:release:features");
+    EXPECT_TRUE(folded.find("\u2022 Feature 4") != std::string::npos) << folded;
+    EXPECT_TRUE(folded.find("\u2022 Feature 5") == std::string::npos) << folded;
+    EXPECT_TRUE(anyContains(texts("softwareupdate:release:features:more"), "Show 2 more"));
+
+    ASSERT_TRUE(scrollTo(driver(), "page:softwareupdate", "softwareupdate:release:features:more"));
+    driver().click("softwareupdate:release:features:more");
+    ASSERT_TRUE(waitFor([&] {
+        driver().layout();
+        return proseOf("softwareupdate:release:features").find("\u2022 Feature 6") != std::string::npos;
+    }));
+    EXPECT_TRUE(anyContains(texts("softwareupdate:release:features:more"), "Show less"));
+
+    driver().click("softwareupdate:release:features:more");
+    ASSERT_TRUE(waitFor([&] {
+        driver().layout();
+        return proseOf("softwareupdate:release:features").find("\u2022 Feature 5") == std::string::npos;
+    }));
+
+    // A list the page can show whole gets no fold at all: a control that hides nothing is a
+    // thing to click and be disappointed by.
+    service->release["features"] = "One feature only.";
+    service->change();
+    ASSERT_TRUE(waitFor([&] {
+        driver().layout();
+        return !driver().shows("softwareupdate:release:features:more");
+    }));
+    EXPECT_TRUE(driver().shows("softwareupdate:release:features"));
+}
+
+// The empty case, which is the common one until a release is published that describes itself:
+// an index that names a release and nothing else. The section keeps the metadata it has and
+// says out loud that the release says no more, rather than showing four headings with nothing
+// under them or pretending the section has nothing to report.
+TEST_F(SoftwareUpdatePageTest, SaysOutLoudWhenTheReleaseSaysNothing)
+{
+    ASSERT_TRUE(openPage());
+    ASSERT_TRUE(waitFor([&] { return driver().shows("softwareupdate:release:available"); }));
+    EXPECT_TRUE(driver().shows("softwareupdate:release:silent"));
+    EXPECT_TRUE(anyContains(texts("softwareupdate:release:silent"), "does not describe itself"));
+    for (const char* name : {"softwareupdate:release:features",
+                             "softwareupdate:release:improvements",
+                             "softwareupdate:release:fixes",
+                             "softwareupdate:release:security"}) {
+        SCOPED_TRACE(name);
+        EXPECT_FALSE(driver().shows(name));
+    }
+    // The version the archive offered is still the version the archive offered.
+    EXPECT_TRUE(contains(texts("softwareupdate:release:available"), "1.2.0"));
+    EXPECT_TRUE(contains(texts("softwareupdate:release:channel"), "nightly"));
+}
+
+// A signed index is authenticated, not necessarily tidy. Lines that are blank are not items,
+// and a line padded with spaces is the same claim as one without them - the page shows what
+// the release said, not the whitespace a file happened to carry.
+TEST_F(SoftwareUpdatePageTest, ReadsUntidyReleaseProseForWhatItMeans)
+{
+    service->release["features"] = "\n   \t\n  \n";
+    service->release["fixes"] = "   Padded on both sides.   \n\n";
+    ASSERT_TRUE(openPage());
+    ASSERT_TRUE(waitFor([&] {
+        driver().layout();
+        return driver().shows("softwareupdate:release:fixes");
+    }));
+    EXPECT_TRUE(anyContains(texts("softwareupdate:release:fixes"), "\u2022 Padded on both sides."));
+    // A section of nothing but blank lines is a section the release did not write.
+    EXPECT_FALSE(driver().shows("softwareupdate:release:features"));
+    // ... and the page still has the fix to show, so it does not claim the release is silent.
+    EXPECT_FALSE(driver().shows("softwareupdate:release:silent"));
+}
+
+// Security fixes on this machine, from the flag the index carried for each pending package.
+// The heading is only there when something is under it, and what is under it names the
+// package and the finding it closes rather than the page's opinion about the package.
+TEST_F(SoftwareUpdatePageTest, ListsTheSecurityFixesPendingOnThisMachine)
+{
+    service->pendingDetails = {
+        DetailEntry{"mori-desktop", "1.0.0", "1.0.1", "Mori OS desktop metapackage", true,
+                    "CVE-2026-2546"},
+        DetailEntry{"mori-update", "2", "3", "Mori's signed update checker and installer", false, ""},
+    };
+    service->securityCount = 1;
+    service->release["fixes"] = "A fix the release wrote itself.";
+    ASSERT_TRUE(openPage());
+    ASSERT_TRUE(waitFor([&] { return driver().shows("softwareupdate:release:security"); }));
+    const std::string prose = proseOf("softwareupdate:release:security");
+    EXPECT_TRUE(prose.find("\u2022 mori-desktop \u00b7 CVE-2026-2546") != std::string::npos) << prose;
+    // An unflagged package is not a security fix, however much its update looks like one.
+    EXPECT_TRUE(prose.find("mori-update") == std::string::npos) << prose;
+    // The release's own bug fixes and the machine's security fixes are different claims and
+    // are not put under one heading.
+    EXPECT_TRUE(anyContains(texts("softwareupdate:release:fixes"),
+                            "\u2022 A fix the release wrote itself."));
+}
+
+// Mori 1.1's updater published a security count and no package details. The count is still
+// worth showing - a person deciding whether to install wants to know one of these closes a
+// finding - and naming no package is better than guessing which one it was.
+TEST_F(SoftwareUpdatePageTest, FallsBackToTheCountWhenNoPackageIsFlaggedByName)
+{
+    service->pendingDetails = {};
+    service->securityCount = 2;
+    ASSERT_TRUE(openPage());
+    ASSERT_TRUE(waitFor([&] { return driver().shows("softwareupdate:release:security"); }));
+    EXPECT_TRUE(anyContains(texts("softwareupdate:release:security"), "2 pending updates"));
+    EXPECT_FALSE(anyContains(texts("softwareupdate:release:security"), "mori-desktop"));
+}
+
+// The release description belongs to the archive, not to the command that is running: a check
+// in progress, an update downloading and a failure to reach the archive all leave the offer and
+// its prose standing, while the status line says what is happening. Erasing the description on a
+// state change would make the page say "the archive names no release" about an archive it is in
+// the middle of reading.
+TEST_F(SoftwareUpdatePageTest, KeepsDescribingTheReleaseThroughCheckingAndError)
+{
+    service->release["features"] = "A feature worth reading about mid-download.";
+    ASSERT_TRUE(openPage());
+    ASSERT_TRUE(waitFor([&] { return driver().shows("softwareupdate:release:features"); }));
+
+    service->state = "checking";
+    service->change();
+    ASSERT_TRUE(showsTitle("Checking for updates\u2026"));
+    EXPECT_TRUE(driver().shows("softwareupdate:release:features"));
+    EXPECT_TRUE(anyContains(texts("softwareupdate:release:features"),
+                            "\u2022 A feature worth reading about mid-download."));
+
+    service->state = "updating";
+    service->phase = "installing";
+    service->change();
+    ASSERT_TRUE(showsTitle("Installing updates\u2026"));
+    EXPECT_TRUE(driver().shows("softwareupdate:release:features"));
+
+    service->state = "error";
+    service->error = "The archive could not be reached.";
+    service->change();
+    ASSERT_TRUE(showsTitle("The updates could not be installed"));
+    // The failure is said, and it is not made into a statement about the release.
+    EXPECT_TRUE(anyContains(texts("softwareupdate:detail"), "The archive could not be reached."));
+    EXPECT_TRUE(driver().shows("softwareupdate:release:features"));
+    EXPECT_FALSE(driver().shows("softwareupdate:release:silent"));
+}
+
 // The pending list as Mori's updater describes it: the flag the signed index carried, on the
 // row of the package it belongs to, and never a guess from a name.
 TEST_F(SoftwareUpdatePageTest, CountsTheSecurityFixesTheIndexFlagged)
@@ -465,13 +684,13 @@ TEST_F(SoftwareUpdatePageTest, CountsTheSecurityFixesTheIndexFlagged)
     // Descriptions come when they are asked for, and go back again; the list stays scannable
     // until somebody wants to read it.
     EXPECT_FALSE(driver().shows("softwareupdate:summary:mori-desktop"));
-    driver().click("softwareupdate:details");
+    clickOnPage("softwareupdate:details");
     ASSERT_TRUE(waitFor([&] {
         driver().layout();
         return contains(texts("softwareupdate:summary:mori-desktop"), "Mori OS desktop metapackage");
     }));
     EXPECT_EQ(text("softwareupdate:details"), "Hide Details");
-    driver().click("softwareupdate:details");
+    clickOnPage("softwareupdate:details");
     ASSERT_TRUE(waitFor([&] {
         driver().layout();
         return !driver().shows("softwareupdate:summary:mori-desktop");
@@ -609,7 +828,7 @@ TEST_F(SoftwareUpdatePageTest, HandsTheNotesToWhateverOpensLinks)
 
     ASSERT_TRUE(openPage());
     ASSERT_TRUE(waitFor([&] { return driver().shows("softwareupdate:release:notes-button"); }));
-    driver().click("softwareupdate:release:notes-button");
+    clickOnPage("softwareupdate:release:notes-button");
     // An empty applications directory: nothing here opens https.
     ASSERT_TRUE(waitFor([&] {
         driver().layout();

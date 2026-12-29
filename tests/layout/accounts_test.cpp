@@ -119,7 +119,7 @@ TEST(Accounts, ThePictureReplacesTheAccountColourOnceDecoded)
     const auto pixel = [&] { return window.grab().pixel(int(middle.x * 1.5), int(middle.y * 1.5)); };
     EXPECT_EQ(pixel(), Color::rgb(accounts::pictureColor(fixture.account->userName())));
 
-    fixture.row->showPicture(std::string(SETTINGS_SOURCE_DIR) + "/images/logo.svg");
+    fixture.row->showPicture(std::string(SETTINGS_SOURCE_DIR) + "/images/mori-bloom.svg");
     ASSERT_TRUE(settings::testing::waitFor([&] {
         return pixel() != Color::rgb(accounts::pictureColor(fixture.account->userName()));
     }));

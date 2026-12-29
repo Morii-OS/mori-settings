@@ -1,0 +1,62 @@
+// SPDX-FileCopyrightText: 2026 Reion Wong <reionwong@gmail.com>
+// SPDX-License-Identifier: BSD-3-Clause
+
+#pragma once
+
+#include <algorithm>
+#include <cmath>
+
+namespace settings::docksizes {
+
+// What the shell's dock measures, mirrored here so this page can show and offer the
+// numbers the dock actually draws. These are the constants and the derivation of
+// DockMetrics in mori-compositor's src/shell/dock/dock_metrics.h; the shell owns them and
+// applies them, and nothing here sends a size the shell would not accept. A change to the
+// shell's dock metrics has to be made here too, which the dock's tests compare number for
+// number so the two cannot drift apart quietly.
+
+// The icon sizes the dock's own control offers, and the design baseline they scale from.
+inline constexpr int kBaseIconSize = 54;
+inline constexpr int kSmallestIconSize = 32;
+inline constexpr int kLargestIconSize = 128;
+
+// The container's range of its own. The shell clamps a stored value to it as well, so a
+// hand-edited file cannot ask for a dock a screen cannot hold.
+inline constexpr int kSmallestBackgroundSize = 48;
+inline constexpr int kLargestBackgroundSize = 240;
+// The container the baseline icons drew before the background had a setting of its own.
+inline constexpr int kBaseBackgroundSize = 86;
+
+// The room the shell keeps between the icon row and each edge of the container. Below the
+// size an icon row needs, the shell draws itself at that floor rather than clipping an icon
+// or its running dot; the stored number stays what the control was set to.
+inline constexpr int kMinimumBackgroundPadding = 1;
+
+// The shell scales a part of the dock by this, rounding halves away from zero, and keeps at
+// least a pixel of it.
+inline int scaled(int value, int iconSize)
+{
+    const double scale = std::max(1, iconSize) / double(kBaseIconSize);
+    return std::max(1, int(std::floor(value * scale + 0.5)));
+}
+
+// What the container measured for these icons when it had no setting of its own, which is
+// what a config written before this control existed drew. Showing this for a missing key
+// means the page describes the dock the user is looking at rather than a number of its own.
+inline int inheritedBackgroundSize(int iconSize)
+{
+    const int icons = std::max(1, iconSize);
+    // edgePadding + dotSize + dotGap + the icons + outerPadding.
+    return scaled(4, icons) + scaled(4, icons) + scaled(8, icons) + icons + scaled(16, icons);
+}
+
+// The thinnest container the shell will draw around these icons; anything smaller it is
+// raised to. A page that offered this as a minimum could not offer the control's own range,
+// so the slider spans the range and the shell keeps the row whole.
+inline int minimumBackgroundSize(int iconSize)
+{
+    const int icons = std::max(1, iconSize);
+    return icons + scaled(8, icons) + scaled(4, icons) + 2 * kMinimumBackgroundPadding;
+}
+
+} // namespace settings::docksizes

@@ -9,6 +9,7 @@
 #include "ui/label.h"
 #include "ui/cell_layout.h"
 #include "ui/text_field.h"
+#include "ui/theme.h"
 #include "widgets/card.h"
 #include "widgets/listrow.h"
 #include "widgets/metrics.h"
@@ -27,6 +28,9 @@ namespace settings {
 // Bluetooth names are at most 248 bytes.
 static constexpr size_t kNameLength = 248;
 
+// The brand mark's side, three of the page's 32 px steps.
+static constexpr double kBrandMark = 96;
+
 namespace {
 
 class AboutPage : public Page
@@ -42,8 +46,16 @@ public:
         LayoutHints brandHints{.horizontalAlignment = Alignment::Center};
         brandHints.margins.top = metrics::l;
         brand->setLayoutHints(brandHints);
-        Picture* logo = brand->addChild<Picture>(dataPath("images/logo.svg"));
-        logo->setLayoutHints({.preferredWidth = 140, .preferredHeight = 72,
+        // Mori's own mark, the same file the boot splash and the boot menu draw - copied
+        // from mori-boot-theme's artwork master unchanged rather than redrawn here, so the
+        // flower on this page cannot drift away from the flower everywhere else. The page
+        // used to carry the eye logo of the desktop this one derives from, on the one screen
+        // where a person asks what they are running.
+        Picture* logo = brand->addChild<Picture>(dataPath("images/mori-bloom.svg"));
+        logo->setName("about:brand");
+        // A square of the mark's own, on the page's grid: three of the 32 px steps, well
+        // above the 48 px floor the full-colour bloom is readable at.
+        logo->setLayoutHints({.preferredWidth = kBrandMark, .preferredHeight = kBrandMark,
                               .horizontalAlignment = Alignment::Center, .verticalAlignment = Alignment::Start});
         // The wordmark names the system it is describing. It used to be the literal
         // "Cutefish" while the line beneath it read "Running on Mori OS", so the one page
@@ -51,10 +63,14 @@ public:
         // about::isCutefishSystem(), which the "Running on" line is gated on, is exactly
         // the check that had already decided the system was not Cutefish.
         Label* name = brand->addChild<Label>(about::productName().c_str());
+        name->setName("about:product");
         name->setFontSize(metrics::points(22));
         name->setWeight(700);
-        // Mori's sage, not the blue this wordmark carried from the project it derives from.
-        name->setColor(Color::rgb(0x1F7A6C));
+        // Mori's own emphasis: the accent the user chose, which is what every other page on
+        // this list colours one thing with. The wordmark used to carry a sage written out
+        // here, a colour that is neither the theme's nor in the brand palette, and the design
+        // rules say a view takes its colour from the theme rather than picking one.
+        name->setColor(Theme::current().highlight);
         name->setLayoutHints({.horizontalAlignment = Alignment::Center, .verticalAlignment = Alignment::Start});
         // Only when the wordmark above is not the whole answer: a Debian or a Fedora
         // underneath Mori says so, and a Mori install has just said it.
