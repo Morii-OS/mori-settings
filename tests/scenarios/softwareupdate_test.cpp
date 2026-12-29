@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "base/application_registry.h"
+#include "base/dbus.h"
 #include "base/event_loop.h"
 #include "pages/softwareupdate/softwareupdate.h"
 #include "scenario.h"
@@ -23,12 +24,16 @@
 #include "ui/header_button.h"
 #include "ui/icon.h"
 #include "ui/progress_bar.h"
+#include "widgets/listrow.h"
 
 using namespace cutefish;
 using namespace cutefish::ui;
 using namespace settings;
 using namespace std::chrono_literals;
 using settings::testing::FakeService;
+using settings::testing::PendingEntry;
+using settings::testing::DetailEntry;
+using settings::testing::AheadEntry;
 
 namespace {
 
@@ -37,11 +42,27 @@ bool waitFor(const std::function<bool()>& condition, std::chrono::milliseconds t
     return TestDriver::waitFor(condition, timeout);
 }
 
+bool contains(const std::vector<std::string>& texts, const std::string& wanted)
+{
+    return std::find(texts.begin(), texts.end(), wanted) != texts.end();
+}
+
+// A wrapped or elided label often holds more than the phrase a test is looking for, so
+// some checks ask whether any of a view's texts contains it rather than equals it.
+bool anyContains(const std::vector<std::string>& texts, const std::string& wanted)
+{
+    for (const std::string& one : texts) {
+        if (one.find(wanted) != std::string::npos)
+            return true;
+    }
+    return false;
+}
+
 struct SoftwareUpdatePageTest : ::testing::Test
 {
     void SetUp() override
     {
-        SoftwareUpdate::setPackageKitBus(base::dbus::Connection::session());
+        SoftwareUpdate::setBus(base::dbus::Connection::session());
         service = std::make_unique<FakeService>();
     }
 
@@ -49,7 +70,7 @@ struct SoftwareUpdatePageTest : ::testing::Test
     {
         scenario.reset();
         service.reset();
-        SoftwareUpdate::setPackageKitBus(nullptr);
+        SoftwareUpdate::setBus(nullptr);
     }
 
     TestDriver& driver() { return scenario->driver; }
@@ -65,7 +86,20 @@ struct SoftwareUpdatePageTest : ::testing::Test
 
     bool inGeneral() { return driver().shows("general:softwareupdate"); }
     std::string text(const std::string& name) { return driver().shows(name) ? driver().text(name) : std::string(); }
-    size_t restarts() const { return size_t(std::count(service->calls.begin(), service->calls.end(), "restart")); }
+    std::vector<std::string> texts(const std::string& name) { return driver().texts(name); }
+    // The value column of a read-only line: an InfoRow's own label is the name of the line
+    // and the text after it is what the updater reported, so a test comparing two values
+    // compares those rather than the whole rows.
+    std::string valueOf(const std::string& name)
+    {
+        const std::vector<std::string> all = driver().texts(name);
+        return all.empty() ? std::string{} : all.back();
+    }
+
+    size_t calls(const std::string& method) const
+    {
+        return size_t(std::count(service->calls.begin(), service->calls.end(), method));
+    }
     // Lets the change reach the page, and lays it out again.
     bool showsTitle(const std::string& title)
     {
@@ -74,6 +108,14 @@ struct SoftwareUpdatePageTest : ::testing::Test
             return text("softwareupdate:title") == title;
         });
     }
+    // Waits for the service to answer, then for the answer to be on the page.
+    bool asked(const std::string& method)
+    {
+        if (!waitFor([&] { return calls(method) == 1; }))
+            return false;
+        driver().layout();
+        return true;
+    }
 
     std::unique_ptr<FakeService> service;
     std::optional<Scenario> scenario;
@@ -81,28 +123,38 @@ struct SoftwareUpdatePageTest : ::testing::Test
 
 } // namespace
 
-TEST_F(SoftwareUpdatePageTest, WithoutPackageKitThereIsNoPage)
+// A machine that ships no updater shows no page, because there would be nothing
+// for it to say.
+TEST_F(SoftwareUpdatePageTest, WithoutTheUpdaterThereIsNoPage)
 {
+    service.reset();
     scenario.emplace("general");
     EXPECT_TRUE(waitFor([&] { return driver().shows("general:language") && !inGeneral(); }));
 }
 
 TEST_F(SoftwareUpdatePageTest, InstallsAndSuggestsARestart)
 {
-    ASSERT_TRUE(service->ownPackageKit());
     ASSERT_TRUE(openPage());
     ASSERT_TRUE(showsTitle("2 updates available"));
+    EXPECT_EQ(text("softwareupdate:detail"),
+              "4 MB to download. You can keep working while they install.");
     EXPECT_TRUE(driver().shows("softwareupdate:list"));
     EXPECT_FALSE(driver().shows("softwareupdate:progress"));
     EXPECT_TRUE(driver().shows("softwareupdate:action"));
     EXPECT_EQ(driver().text("softwareupdate:action"), "Update Now");
+    // What each of the two costs, next to its versions.
+    EXPECT_TRUE(contains(texts("softwareupdate:size:mori-desktop"), "1 MB"));
+    EXPECT_TRUE(contains(texts("softwareupdate:size:mori-update"), "3 MB"));
+    EXPECT_TRUE(driver().showsText("1.0.0 \u2192 1.0.1"));
+    EXPECT_TRUE(driver().showsText("2 \u2192 3"));
+
     // The button beside the list's title checks again.
     EXPECT_TRUE(driver().shows("softwareupdate:check"));
     driver().click("softwareupdate:check");
-    ASSERT_TRUE(waitFor([&] { return service->calls == std::vector<std::string>{"check"}; }));
+    ASSERT_TRUE(waitFor([&] { return service->calls == std::vector<std::string>{"Check"}; }));
     service->calls.clear();
     driver().click("softwareupdate:action");
-    ASSERT_TRUE(waitFor([&] { return service->calls == std::vector<std::string>{"update"}; }));
+    ASSERT_TRUE(asked("Update"));
 
     service->state = "updating";
     service->progress = 42;
@@ -121,7 +173,7 @@ TEST_F(SoftwareUpdatePageTest, InstallsAndSuggestsARestart)
     EXPECT_TRUE(driver().shows("softwareupdate:list"));
     EXPECT_FALSE(driver().shows("softwareupdate:check"));
     driver().click("softwareupdate:stop");
-    ASSERT_TRUE(waitFor([&] { return service->calls.back() == "cancel"; }));
+    ASSERT_TRUE(waitFor([&] { return service->calls.back() == "Cancel"; }));
 
     // Installing can no longer be stopped.
     service->phase = "installing";
@@ -133,7 +185,7 @@ TEST_F(SoftwareUpdatePageTest, InstallsAndSuggestsARestart)
     EXPECT_TRUE(driver().shows("softwareupdate:progress"));
 
     service->state = "restart";
-    service->updates.clear();
+    service->pending.clear();
     service->change();
     ASSERT_TRUE(showsTitle("Updates installed"));
     EXPECT_EQ(text("softwareupdate:detail"), "Restart the computer to finish installing them.");
@@ -145,20 +197,91 @@ TEST_F(SoftwareUpdatePageTest, InstallsAndSuggestsARestart)
     auto confirmation = scenario->dialog();
     ASSERT_TRUE(confirmation);
     waitFor([] { return false; }, 100ms);
-    EXPECT_EQ(restarts(), 0u);
+    EXPECT_EQ(calls("Restart"), 0u);
     confirmation->typeKey(key::Escape);
     confirmation.reset();
     EXPECT_TRUE(waitFor([&] { return driver().dialog() == nullptr; }));
     waitFor([] { return false; }, 100ms);
-    EXPECT_EQ(restarts(), 0u);
+    EXPECT_EQ(calls("Restart"), 0u);
 
     driver().click("softwareupdate:action");
     confirmation = scenario->dialog();
     ASSERT_TRUE(confirmation);
     ASSERT_TRUE(confirmation->clickText("Restart"));
-    ASSERT_TRUE(waitFor([&] { return restarts() == 1; }));
+    ASSERT_TRUE(waitFor([&] { return calls("Restart") == 1; }));
     waitFor([] { return false; }, 100ms);
-    EXPECT_EQ(restarts(), 1u);
+    EXPECT_EQ(calls("Restart"), 1u);
+}
+
+// The point of Mori's archive is that a person can check it, so the page says
+// what it read, where from, and who signed it.
+TEST_F(SoftwareUpdatePageTest, NamesTheArchiveItTrusts)
+{
+    ASSERT_TRUE(openPage());
+    ASSERT_TRUE(showsTitle("2 updates available"));
+    ASSERT_TRUE(waitFor([&] { return driver().shows("softwareupdate:archive:suite"); }));
+    EXPECT_TRUE(contains(texts("softwareupdate:archive:system"), "Mori OS 1.0.1 (trixie)"));
+    EXPECT_TRUE(contains(texts("softwareupdate:archive:version"), "1.0.1"));
+    EXPECT_TRUE(contains(texts("softwareupdate:archive:updater"), "3"));
+    EXPECT_TRUE(contains(texts("softwareupdate:archive:address"),
+                          "https://raw.githubusercontent.com/Morii-OS/mori-os/archive/debian"));
+    EXPECT_TRUE(contains(texts("softwareupdate:archive:suite"), "trixie-nightly"));
+    EXPECT_TRUE(contains(texts("softwareupdate:archive:architecture"), "amd64"));
+    // The long fingerprint, with the short id a keyring listing shows beside it.
+    EXPECT_TRUE(contains(texts("softwareupdate:archive:key"),
+                          "7B5704606FCE451848A2787197CAE3EB68F8D844 (4C3F3EC1E23C384F)"));
+    EXPECT_TRUE(contains(texts("softwareupdate:archive:expires"), "2027-12-27 12:00 UTC"));
+    EXPECT_TRUE(contains(texts("softwareupdate:archive:checked"), "2026-12-28 02:00 UTC"));
+    EXPECT_TRUE(contains(texts("softwareupdate:archive:index"),
+                          "SHA-256 ba3bfadf9590342ea4be1826432c1414cf14d93e9730894e2ef2eb782139169d"));
+
+    // The switch is the updater's own timer, and turning it off is asked for, not
+    // remembered locally as a fact about the system.
+    auto* daily = driver().find<SwitchRow>("softwareupdate:auto");
+    ASSERT_TRUE(daily);
+    EXPECT_TRUE(daily->isChecked());
+    service->calls.clear();
+    driver().click("softwareupdate:autoSwitch");
+    ASSERT_TRUE(waitFor([&] { return service->calls == std::vector<std::string>{"SetAutomatic:0"}; }));
+    ASSERT_TRUE(waitFor([&] { return !daily->isChecked(); }));
+
+    // Nothing checked against an archive is not a page about an archive.
+    service->archive.clear();
+    service->fingerprint.clear();
+    service->change();
+    ASSERT_TRUE(waitFor([&] {
+        driver().layout();
+        return !driver().shows("softwareupdate:archive");
+    }));
+}
+
+// What has already been done, and what a restart would come back to.
+TEST_F(SoftwareUpdatePageTest, ShowsWhatItDidAndWhatWouldComeBack)
+{
+    ASSERT_TRUE(openPage());
+    ASSERT_TRUE(showsTitle("2 updates available"));
+    ASSERT_TRUE(waitFor([&] { return driver().shows("softwareupdate:history:20261227T180000"); }));
+    EXPECT_TRUE(contains(texts("softwareupdate:history:20261227T180000"), "2026-12-27 18:00 UTC"));
+    EXPECT_TRUE(contains(texts("softwareupdate:history:20261227T180000"),
+                          "1 package(s), 19 KB \u00b7 20261227T180000"));
+    EXPECT_TRUE(contains(texts("softwareupdate:history:20261227T180000"), "ok"));
+    // Mori's recovery is the previous kernel in the one root, which is what the
+    // updater reported; the page repeats it rather than promising more.
+    ASSERT_TRUE(driver().shows("softwareupdate:recovery"));
+    const std::vector<std::string> recovery = texts("softwareupdate:recovery:text");
+    ASSERT_EQ(recovery.size(), 1u);
+    EXPECT_NE(recovery.front().find("fallback         yes"), std::string::npos);
+    EXPECT_NE(recovery.front().find("6.12.121+deb13-amd64"), std::string::npos);
+
+    // An older updater, or a machine that has not booted through grub-mkconfig
+    // yet, has nothing to show.
+    service->history.clear();
+    service->recovery.clear();
+    service->change();
+    ASSERT_TRUE(waitFor([&] {
+        driver().layout();
+        return !driver().shows("softwareupdate:history") && !driver().shows("softwareupdate:recovery");
+    }));
 }
 
 TEST_F(SoftwareUpdatePageTest, ShowsTheApplicationsIcons)
@@ -175,13 +298,12 @@ TEST_F(SoftwareUpdatePageTest, ShowsTheApplicationsIcons)
     base::EventLoop& loop = Application::instance()->loop();
     base::ApplicationRegistry::setInstance(loop, base::ApplicationRegistry::create(loop, {directory}));
 
-    service->updates = {
-        {"claude-desktop", "5.11492.5", "Desktop application for Claude.ai"},
-        {"firefox", "160.0~build1", "Mozilla Firefox"},
-        {"telegram-desktop", "5.7.2+ds-2~bpo13+2", "fast and secure messaging application"},
-        {"tzdata", "2026f-0+deb13u1", "time zone and daylight-saving time data"},
+    service->pending = {
+        PendingEntry{"claude-desktop", "5.11492.5", "5.11500.1", 1048576},
+        PendingEntry{"firefox", "160.0~build1", "161.0~build1", 1048576},
+        PendingEntry{"telegram-desktop", "5.7.2+ds-2~bpo13+2", "5.8.0+ds-1~bpo13+1", 1048576},
+        PendingEntry{"tzdata", "2026f-0+deb13u1", "2026g-0+deb13u1", 1048576},
     };
-    ASSERT_TRUE(service->ownPackageKit());
     ASSERT_TRUE(openPage());
     ASSERT_TRUE(showsTitle("4 updates available"));
     const auto icon = [&](const std::string& package) {
@@ -200,7 +322,6 @@ TEST_F(SoftwareUpdatePageTest, ShowsTheApplicationsIcons)
 
 TEST_F(SoftwareUpdatePageTest, ExplainsEachState)
 {
-    ASSERT_TRUE(service->ownPackageKit());
     service->state = "checking";
     ASSERT_TRUE(openPage());
     ASSERT_TRUE(showsTitle("Checking for updates…"));
@@ -208,18 +329,19 @@ TEST_F(SoftwareUpdatePageTest, ExplainsEachState)
     EXPECT_FALSE(driver().shows("softwareupdate:list"));
 
     service->state = "up-to-date";
-    service->updates.clear();
+    service->pending.clear();
     service->change();
     ASSERT_TRUE(showsTitle("The system is up to date"));
     EXPECT_FALSE(driver().shows("softwareupdate:list"));
     driver().click("softwareupdate:action");
-    ASSERT_TRUE(waitFor([&] { return service->calls == std::vector<std::string>{"check"}; }));
+    ASSERT_TRUE(asked("Check"));
 
     service->state = "error";
     service->error = "Cannot download the package lists";
     service->change();
     ASSERT_TRUE(showsTitle("Cannot check for updates"));
     EXPECT_EQ(text("softwareupdate:detail"), "Cannot download the package lists");
+    EXPECT_EQ(driver().text("softwareupdate:action"), "Check Now");
     EXPECT_TRUE(driver().shows("softwareupdate:action"));
 
     // A failure while updating says so.
@@ -230,4 +352,273 @@ TEST_F(SoftwareUpdatePageTest, ExplainsEachState)
     service->error = "dpkg returned an error code (1)";
     service->change();
     ASSERT_TRUE(showsTitle("The updates could not be installed"));
+    EXPECT_EQ(text("softwareupdate:detail"), "dpkg returned an error code (1)");
+}
+
+// A call the service refused is not the updater's own failure. Error is what the
+// archive said, and nobody was asked anything yet, so the page shows the refusal
+// and leaves the state the service is actually in: Mori's service sends
+// org.mori.Services.Error.NotAuthorized when polkit says no.
+TEST_F(SoftwareUpdatePageTest, SaysSoWhenTheServiceRefuses)
+{
+    ASSERT_TRUE(openPage());
+    ASSERT_TRUE(showsTitle("2 updates available"));
+    ASSERT_TRUE(waitFor([&] { return driver().shows("softwareupdate:archive:suite"); }));
+
+    service->deny = true;
+    service->calls.clear();
+    driver().click("softwareupdate:action");
+    ASSERT_TRUE(waitFor([&] { return calls("Update") == 1; }));
+    ASSERT_TRUE(waitFor([&] {
+        driver().layout();
+        return text("softwareupdate:detail").find("refused for this user") != std::string::npos;
+    }));
+    EXPECT_EQ(text("softwareupdate:title"), "2 updates available");
+    EXPECT_TRUE(contains(texts("softwareupdate:archive:suite"), "trixie-nightly"));
+
+    // The switch is refused the same way, and goes back to what the service says.
+    service->calls.clear();
+    driver().click("softwareupdate:autoSwitch");
+    ASSERT_TRUE(waitFor([&] { return calls("SetAutomatic:0") == 1; }));
+    EXPECT_TRUE(waitFor([&] {
+        driver().layout();
+        auto* row = driver().find<SwitchRow>("softwareupdate:auto");
+        return row && row->isChecked();
+    }));
+}
+
+// What the archive offers as a release, in the archive's own words. The version a person is
+// offered has to come from the index Mori signed rather than from a string in the application,
+// so the test moves what the service publishes and follows what the page says.
+TEST_F(SoftwareUpdatePageTest, NamesTheReleaseTheArchiveOffered)
+{
+    ASSERT_TRUE(openPage());
+    ASSERT_TRUE(showsTitle("2 updates available"));
+    ASSERT_TRUE(waitFor([&] { return driver().shows("softwareupdate:release:available"); }));
+    EXPECT_TRUE(contains(texts("softwareupdate:release:available"), "1.2.0"));
+    EXPECT_TRUE(contains(texts("softwareupdate:release:name"), "Mori OS 1.2.0 Validation"));
+    EXPECT_TRUE(contains(texts("softwareupdate:release:channel"), "nightly"));
+    EXPECT_TRUE(anyContains(texts("softwareupdate:release:released"), "2026-12-28"));
+    EXPECT_TRUE(anyContains(texts("softwareupdate:release:notes"),
+                            "https://github.com/Morii-OS/mori-os/releases/tag/morios-1.2.0"));
+    EXPECT_TRUE(driver().shows("softwareupdate:release:notes-button"));
+    // The installed version is a line of its own, so the two cannot be read as one number.
+    EXPECT_TRUE(contains(texts("softwareupdate:archive:version"), "1.0.1"));
+    EXPECT_NE(valueOf("softwareupdate:release:available"), valueOf("softwareupdate:archive:version"));
+
+    // A newer publish moves the offer with nothing else changed.
+    service->release["version"] = "1.2.1";
+    service->release["notes"] = "https://github.com/Morii-OS/mori-os/releases/tag/morios-1.2.1";
+    service->change();
+    ASSERT_TRUE(waitFor([&] {
+        driver().layout();
+        return contains(texts("softwareupdate:release:available"), "1.2.1")
+                && anyContains(texts("softwareupdate:release:notes"), "morios-1.2.1");
+    }));
+
+    // An archive published before Mori stamped a release into it has nothing to say, and the
+    // page says nothing rather than showing a release with a blank version.
+    service->release.clear();
+    service->change();
+    ASSERT_TRUE(waitFor([&] {
+        driver().layout();
+        return !driver().shows("softwareupdate:release");
+    }));
+}
+
+// The pending list as Mori's updater describes it: the flag the signed index carried, on the
+// row of the package it belongs to, and never a guess from a name.
+TEST_F(SoftwareUpdatePageTest, CountsTheSecurityFixesTheIndexFlagged)
+{
+    ASSERT_TRUE(openPage());
+    ASSERT_TRUE(showsTitle("2 updates available"));
+    // Nothing was flagged, so nothing is claimed: the page does not decide on its own that an
+    // update looks security-shaped.
+    EXPECT_FALSE(driver().shows("softwareupdate:security:mori-update"));
+    EXPECT_FALSE(anyContains(texts("softwareupdate:detail"), "security"));
+
+    service->pendingDetails = {
+        DetailEntry{"mori-desktop", "1.0.0", "1.0.1", "Mori OS desktop metapackage", false, ""},
+        DetailEntry{"mori-update", "2", "3", "Mori's signed update checker and installer", true,
+                    "CVE-2026-2546"},
+    };
+    service->securityCount = 1;
+    service->change();
+    ASSERT_TRUE(waitFor([&] {
+        driver().layout();
+        return anyContains(texts("softwareupdate:detail"), "1 of them fixes a security problem");
+    }));
+    // The badge is on the flagged package's own row, with the index's note beside it, and not
+    // on the other one.
+    EXPECT_TRUE(anyContains(texts("softwareupdate:security:mori-update"), "CVE-2026-2546"));
+    EXPECT_FALSE(driver().shows("softwareupdate:security:mori-desktop"));
+
+    // A flag with no note is still said, in the page's own words.
+    service->pendingDetails[1] = DetailEntry{"mori-update", "2", "3",
+                                             "Mori's signed update checker and installer", true, ""};
+    service->change();
+    ASSERT_TRUE(waitFor([&] {
+        driver().layout();
+        return contains(texts("softwareupdate:security:mori-update"), "Security update");
+    }));
+
+    // Descriptions come when they are asked for, and go back again; the list stays scannable
+    // until somebody wants to read it.
+    EXPECT_FALSE(driver().shows("softwareupdate:summary:mori-desktop"));
+    driver().click("softwareupdate:details");
+    ASSERT_TRUE(waitFor([&] {
+        driver().layout();
+        return contains(texts("softwareupdate:summary:mori-desktop"), "Mori OS desktop metapackage");
+    }));
+    EXPECT_EQ(text("softwareupdate:details"), "Hide Details");
+    driver().click("softwareupdate:details");
+    ASSERT_TRUE(waitFor([&] {
+        driver().layout();
+        return !driver().shows("softwareupdate:summary:mori-desktop");
+    }));
+    EXPECT_EQ(text("softwareupdate:details"), "View Details");
+
+    // A service that publishes only Pending - Mori 1.1's updater - still gets a list of
+    // packages with their versions, which is what a machine about to upgrade through this page
+    // has to offer.
+    service->pendingDetails.clear();
+    service->securityCount = 0;
+    service->change();
+    ASSERT_TRUE(waitFor([&] {
+        driver().layout();
+        return driver().shows("softwareupdate:name:mori-desktop")
+                && driver().showsText("1.0.0 \u2192 1.0.1") && driver().shows("softwareupdate:list");
+    }));
+}
+
+// mori-update refuses to install over packages dpkg left half-configured, and over a dpkg that
+// will not answer at all. The page says the same thing before the button is pressed, in the
+// two different sentences the two situations deserve.
+TEST_F(SoftwareUpdatePageTest, SaysWhenTheSystemIsNotInTheStateToInstall)
+{
+    service->broken = {"cutefish-shell"};
+    ASSERT_TRUE(openPage());
+    ASSERT_TRUE(showsTitle("2 updates available"));
+    ASSERT_TRUE(waitFor([&] { return driver().shows("softwareupdate:broken:cutefish-shell"); }));
+    EXPECT_TRUE(driver().shows("softwareupdate:broken"));
+    EXPECT_FALSE(driver().shows("softwareupdate:broken:why"));
+    EXPECT_TRUE(anyContains(texts("softwareupdate:detail"),
+                            "1 package is not fully installed, so updates will not install"));
+
+    service->broken.push_back("cutefish-core");
+    service->change();
+    ASSERT_TRUE(waitFor([&] {
+        driver().layout();
+        return driver().shows("softwareupdate:broken:cutefish-core")
+                && anyContains(texts("softwareupdate:detail"), "2 packages are not fully installed");
+    }));
+
+    // Nothing broken, and the section is gone rather than sitting there empty.
+    service->broken.clear();
+    service->change();
+    ASSERT_TRUE(waitFor([&] {
+        driver().layout();
+        return !driver().shows("softwareupdate:broken");
+    }));
+
+    // An updater that could not look is not an updater that found nothing, and the difference
+    // is the whole message: the reason dpkg gave is shown in dpkg's words.
+    service->brokenUnknown = "dpkg-query: wait, cannot open /var/lib/dpkg/lock-frontend";
+    service->change();
+    ASSERT_TRUE(waitFor([&] {
+        driver().layout();
+        return driver().shows("softwareupdate:broken:why")
+                && anyContains(texts("softwareupdate:broken:why"), "lock-frontend")
+                && anyContains(texts("softwareupdate:detail"),
+                               "until the package system can be checked");
+    }));
+}
+
+// A package this machine has more of than the archive does is not an update, and the page says
+// why it is being left alone rather than leaving a pending count to be guessed at.
+TEST_F(SoftwareUpdatePageTest, SaysWhenTheArchiveIsBehindTheSystem)
+{
+    service->behind = {AheadEntry{"mori-desktop", "1.2.0+local1", "1.1+git20261226134006"}};
+    ASSERT_TRUE(openPage());
+    ASSERT_TRUE(showsTitle("2 updates available"));
+    ASSERT_TRUE(waitFor([&] { return driver().shows("softwareupdate:behind:mori-desktop"); }));
+    EXPECT_TRUE(anyContains(texts("softwareupdate:behind:mori-desktop"), "1.2.0+local1 installed"));
+    EXPECT_TRUE(anyContains(texts("softwareupdate:behind:mori-desktop"), "1.1+git20261226134006"));
+    // Still two updates and one package named here, not three.
+    EXPECT_TRUE(driver().shows("softwareupdate:name:mori-desktop"));
+
+    service->behind.clear();
+    service->change();
+    ASSERT_TRUE(waitFor([&] {
+        driver().layout();
+        return !driver().shows("softwareupdate:behind");
+    }));
+}
+
+// The notes field is a URL from an index - signed, but still a URL. Only Mori's own release
+// pages are offered; anything else is said out loud rather than turned into a button.
+TEST_F(SoftwareUpdatePageTest, OffersOnlyMorisOwnNotesLink)
+{
+    ASSERT_TRUE(openPage());
+    ASSERT_TRUE(waitFor([&] { return driver().shows("softwareupdate:release:notes"); }));
+
+    // The updater drops a foreign notes field and records it as rejected.
+    service->release["notes"] = "https://example.com/mori/release";
+    service->release["notes_rejected"] = "https://example.com/mori/release";
+    service->change();
+    ASSERT_TRUE(waitFor([&] {
+        driver().layout();
+        return !driver().shows("softwareupdate:release:notes")
+                && !driver().shows("softwareupdate:release:notes-row")
+                && driver().shows("softwareupdate:release:notes-problem");
+    }));
+    EXPECT_TRUE(anyContains(texts("softwareupdate:release:notes-problem"), "not a Mori release page"));
+    EXPECT_TRUE(anyContains(texts("softwareupdate:release:notes-problem"), "https://example.com/mori/release"));
+
+    // A Mori repository page that is not a release page is refused the same way, for the same
+    // reason: the path is what is allowlisted, not the host.
+    service->release["notes"] = "https://github.com/Morii-OS/mori-os/issues/12";
+    service->release["notes_rejected"] = "https://github.com/Morii-OS/mori-os/issues/12";
+    service->change();
+    ASSERT_TRUE(waitFor([&] {
+        driver().layout();
+        return !driver().shows("softwareupdate:release:notes-row");
+    }));
+
+    // Back to a release page and the offer returns, with the refusal taken away with it.
+    service->release["notes"] = "https://github.com/Morii-OS/mori-os/releases/download/morios-1.2.0/notes.md";
+    service->release.erase("notes_rejected");
+    service->change();
+    ASSERT_TRUE(waitFor([&] {
+        driver().layout();
+        return driver().shows("softwareupdate:release:notes-button");
+    }));
+    EXPECT_TRUE(anyContains(texts("softwareupdate:release:notes"),
+                            "https://github.com/Morii-OS/mori-os/releases/download/morios-1.2.0/notes.md"));
+}
+
+// Pressing View Release Notes hands the address to whatever this desktop uses for web links;
+// Settings fetches nothing and renders nothing itself. Where no application opens links, the
+// page says so and leaves the address readable rather than failing quietly.
+TEST_F(SoftwareUpdatePageTest, HandsTheNotesToWhateverOpensLinks)
+{
+    char directory[] = "/tmp/softwareupdate-notes-XXXXXX";
+    ASSERT_TRUE(mkdtemp(directory));
+    base::EventLoop& loop = Application::instance()->loop();
+    base::ApplicationRegistry::setInstance(loop, base::ApplicationRegistry::create(loop, {directory}));
+
+    ASSERT_TRUE(openPage());
+    ASSERT_TRUE(waitFor([&] { return driver().shows("softwareupdate:release:notes-button"); }));
+    driver().click("softwareupdate:release:notes-button");
+    // An empty applications directory: nothing here opens https.
+    ASSERT_TRUE(waitFor([&] {
+        driver().layout();
+        return driver().shows("softwareupdate:release:notes-problem");
+    }, 15s));
+    EXPECT_TRUE(anyContains(texts("softwareupdate:release:notes-problem"),
+                            "https://github.com/Morii-OS/mori-os/releases/tag/morios-1.2.0"));
+
+    scenario.reset();
+    base::ApplicationRegistry::setInstance(loop, nullptr);
+    std::filesystem::remove_all(directory);
 }
