@@ -11,6 +11,7 @@
 #include "widgets/picture.h"
 
 using namespace cutefish::ui;
+using settings::Picture;
 using settings::testing::findView;
 using settings::testing::windowRect;
 
