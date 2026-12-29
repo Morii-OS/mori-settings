@@ -69,13 +69,21 @@ TEST(AboutPage, SitsCentredAboveTheRowsAtEveryWidth)
     PageFixture page("about");
     Window& window = page.window->window();
     for (const int width : {640, 900, 1440}) {
-        window.resize({width, 820});
+        window.resize({double(width), 820});
         window.grab();
         const RectF brand = windowRect(window, "about:brand");
         const RectF body = windowRect(window, "page:about");
+        const RectF wordmark = windowRect(window, "about:product");
         ASSERT_GT(brand.width, 0) << width;
         ASSERT_GT(body.width, 0) << width;
-        EXPECT_NEAR(brand.x + brand.width / 2, body.x + body.width / 2, 1.0) << width;
+        ASSERT_GT(wordmark.width, 0) << width;
+        // Two chained centring steps meet here: the brand column on the page, and the mark
+        // inside a column as wide as the wordmark's text advance. Each is rounded onto the
+        // device grid, so at 150% they can leave a device pixel between the mark's axis and
+        // the page's. A mark that was merely pushed to one side sits off by tens of them.
+        EXPECT_NEAR(brand.x + brand.width / 2, body.x + body.width / 2, 2.0) << width;
+        // The mark and the name it stands under are on one axis.
+        EXPECT_NEAR(brand.x + brand.width / 2, wordmark.x + wordmark.width / 2, 2.0) << width;
         // The mark leads the page: nothing of the page's own is above it but the header.
         EXPECT_GT(brand.y, 0) << width;
         // The rows come under it, clear of the mark's own space.

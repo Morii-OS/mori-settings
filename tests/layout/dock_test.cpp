@@ -70,15 +70,17 @@ TEST(DockPage, TheTwoSizeRowsAreRowsOfTheirOwn)
     PageFixture page("dock");
     Window& window = page.window->window();
     for (const int width : {640, 900, 1440}) {
-        window.resize({width, 820});
+        window.resize({double(width), 820});
         window.grab();
         auto* icons = findView<SliderRow>(window.contentView(), "dock:size");
         auto* background = findView<SliderRow>(window.contentView(), "dock:backgroundSize");
         ASSERT_NE(icons, nullptr) << width;
         ASSERT_NE(background, nullptr) << width;
-        // One card, one below the other, never overlapping.
+        // One card, one below the other, never overlapping. A list card keeps no spacing of
+        // its own between rows - each row carries its padding and the hairline that parts it
+        // from the next - so the container's row begins exactly where the icons' row ends.
         ASSERT_EQ(icons->parent(), background->parent());
-        EXPECT_LT(icons->geometry().bottom(), background->geometry().y) << width;
+        EXPECT_EQ(icons->geometry().bottom(), background->geometry().y) << width;
         EXPECT_NEAR(icons->geometry().width, background->geometry().width, 0.01) << width;
         EXPECT_GT(icons->geometry().height, 40) << width;
         EXPECT_GT(background->geometry().height, 40) << width;
