@@ -4,7 +4,11 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <memory>
+#include <string>
 
 #include "pagetest.h"
 #include "ui/layout.h"
@@ -143,6 +147,27 @@ TEST(Foundation, GroupTitleAnswersForTheSectionsOnly)
     EXPECT_STREQ(titles.back(), groupTitle(int(titles.size())).c_str());
     EXPECT_TRUE(groupTitle(0).empty());
     EXPECT_TRUE(groupTitle(int(titles.size()) + 1).empty());
+}
+
+// Every tile the sidebar and the pages lead with is drawn from the app's own set.
+// The toolkit's glyphs are a different weight and a different corner, so a column
+// that mixes the two reads as two columns, and an entry whose file is missing shows
+// nothing but a coloured square.
+TEST(Foundation, PageIconsComeFromTheSidebarSet)
+{
+    for (const PageInfo& page : pages()) {
+        EXPECT_TRUE(page.icon.ends_with(".svg")) << page.id << " takes a toolkit glyph";
+        const std::string file = std::string(SETTINGS_SOURCE_DIR) + "/images/sidebar/dark/" + page.icon;
+        std::error_code error;
+        EXPECT_TRUE(std::filesystem::exists(file, error)) << page.id << " -> " << file;
+        // Every glyph in the set scales itself to the tile it is drawn into; a file
+        // without a viewBox would be pasted at its own pixel size instead.
+        if (!error) {
+            std::ifstream stream(file);
+            const std::string contents{std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>()};
+            EXPECT_NE(contents.find("viewBox"), std::string::npos) << page.icon;
+        }
+    }
 }
 
 // On screen: a name above each run of entries, inset like the entries it stands

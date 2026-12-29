@@ -35,7 +35,7 @@ static std::vector<PageInfo> makePages()
     // Sidebar pages, in sidebar order, sorted into the named sections below.
     // Ethernet and Bluetooth join the first one once their hardware is found,
     // after Wi-Fi; the order here is the order the sidebar's headers describe.
-    add({.id = "wlan", .name = "wlan", .title = trNoop("Wi-Fi"), .icon = "network-wireless-connected-100",
+    add({.id = "wlan", .name = "wlan", .title = trNoop("Wi-Fi"), .icon = "wifi.svg",
          .iconColor = tint::blue, .group = Network,
          .keywords = trNoop("wireless, WLAN, network, internet, password, DNS, IP address")});
     add({.id = "ethernet", .name = "ethernet", .title = trNoop("Ethernet"), .icon = "network.svg",
@@ -80,7 +80,7 @@ static std::vector<PageInfo> makePages()
     add({.id = "battery", .name = "battery", .title = trNoop("Battery"), .icon = "battery.svg",
          .iconColor = tint::green, .group = System,
          .keywords = trNoop("charge, charging limit, battery health, capacity, history, percentage")});
-    add({.id = "privacy", .name = "privacy", .title = trNoop("Privacy"), .icon = "lock",
+    add({.id = "privacy", .name = "privacy", .title = trNoop("Privacy"), .icon = "lock.svg",
          .iconColor = tint::blue, .group = PrivacySecurity,
          .keywords = trNoop("computer control, agents, allowed apps, permissions, device access, camera, microphone")});
     add({.id = "fingerprint", .name = "fingerprint", .title = trNoop("Fingerprint"), .icon = "fingerprint.svg",
@@ -125,13 +125,13 @@ static std::vector<PageInfo> makePages()
          .icon = "softwareupdate.svg", .iconColor = tint::grey,
          .keywords = trNoop("updates, upgrade, packages, security, install, restart"),
          .parentId = "general"});
-    add({.id = "vpn", .name = "vpn", .title = trNoop("VPN"), .icon = "network-vpn",
+    add({.id = "vpn", .name = "vpn", .title = trNoop("VPN"), .icon = "vpn.svg",
          .iconColor = tint::graphite, .keywords = trNoop("VPN, WireGuard, OpenVPN, tunnel, network"),
          .parentId = "network"});
     add({.id = "proxy", .name = "proxy", .title = trNoop("Proxy"), .icon = "proxy.svg",
          .iconColor = tint::blue, .keywords = trNoop("HTTP, HTTPS, SOCKS, FTP, PAC, network"),
          .parentId = "network"});
-    add({.id = "hotspot", .name = "hotspot", .title = trNoop("Hotspot"), .icon = "network-wireless-hotspot",
+    add({.id = "hotspot", .name = "hotspot", .title = trNoop("Hotspot"), .icon = "hotspot.svg",
          .iconColor = tint::green,
          .keywords = trNoop("tethering, share internet, access point, Wi-Fi, wireless"), .parentId = "network"});
     add({.id = "fonts", .title = trNoop("Fonts"), .icon = "fonts.svg", .iconColor = tint::orange,
