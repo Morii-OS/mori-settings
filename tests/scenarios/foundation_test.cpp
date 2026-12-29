@@ -119,3 +119,23 @@ TEST(Foundation, SearchFoldsCaseBeyondAscii)
     driver.typeText("Keyb");
     EXPECT_TRUE(driver.shows("result:keyboard"));
 }
+
+// A search gives a flat list of what matched. The section names belong to the
+// sidebar's own ordering, and a result list is that ordering thrown away, so the
+// names are not repeated there over matches from four sections at once.
+TEST(Foundation, SearchResultsCarryNoSectionNames)
+{
+    Scenario scenario;
+    TestDriver& driver = scenario.driver;
+    EXPECT_TRUE(driver.shows("sidebar:group-1"));
+    EXPECT_TRUE(driver.shows("sidebar:group-5"));
+    driver.setKeyboardFocus(true);
+    driver.typeKey(key::letter('f'), ControlModifier);
+    driver.typeText("password");
+    // Users (section 4) and Wi-Fi (section 1), so the list really is a mix.
+    ASSERT_TRUE(driver.shows("result:accounts"));
+    ASSERT_TRUE(driver.shows("result:wlan"));
+    EXPECT_TRUE(driver.findAll("result:group-").empty());
+    driver.typeKey(key::Escape);
+    EXPECT_TRUE(driver.shows("sidebar:group-1"));
+}

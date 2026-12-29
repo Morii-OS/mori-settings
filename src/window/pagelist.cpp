@@ -10,6 +10,7 @@
 #include "window/pagetints.h"
 
 using namespace cutefish::ui;
+using cutefish::i18n::tr;
 using cutefish::i18n::trNoop;
 
 namespace settings {
@@ -19,74 +20,87 @@ static std::vector<PageInfo> makePages()
     std::vector<PageInfo> pages;
     const auto add = [&pages](PageInfo page) { pages.push_back(std::move(page)); };
 
-    // Sidebar pages, in sidebar order. Ethernet and Bluetooth join it once
-    // their hardware is found, after Wi-Fi.
+    // The sections, numbered in sidebar order against kGroupTitles below. A page
+    // names the section it sits in rather than carrying a bare number, so adding
+    // a section means adding a name in one place and using it in the other.
+    enum Section
+    {
+        Network = 1,
+        Personalization,
+        System,
+        PrivacySecurity,
+        Input,
+    };
+
+    // Sidebar pages, in sidebar order, sorted into the named sections below.
+    // Ethernet and Bluetooth join the first one once their hardware is found,
+    // after Wi-Fi; the order here is the order the sidebar's headers describe.
     add({.id = "wlan", .name = "wlan", .title = trNoop("Wi-Fi"), .icon = "network-wireless-connected-100",
-         .iconColor = tint::blue, .group = 1,
+         .iconColor = tint::blue, .group = Network,
          .keywords = trNoop("wireless, WLAN, network, internet, password, DNS, IP address")});
     add({.id = "ethernet", .name = "ethernet", .title = trNoop("Ethernet"), .icon = "network.svg",
-         .iconColor = tint::blue, .group = 1,
+         .iconColor = tint::blue, .group = Network,
          .keywords = trNoop("wired, LAN, network, internet, cable, IP address"), .initiallyAvailable = false});
     add({.id = "bluetooth", .name = "bluetooth", .title = trNoop("Bluetooth"), .icon = "bluetooth.svg",
-         .iconColor = tint::blue, .group = 1,
+         .iconColor = tint::blue, .group = Network,
          .keywords = trNoop("wireless, devices, pairing, headphones"), .initiallyAvailable = false});
     add({.id = "network", .name = "network", .title = trNoop("Network"), .icon = "globe-grid.svg",
-         .iconColor = tint::blue, .group = 1,
+         .iconColor = tint::blue, .group = Network,
          .keywords = trNoop("VPN, proxy, hotspot, tethering, internet")});
-    add({.id = "battery", .name = "battery", .title = trNoop("Battery"), .icon = "battery.svg",
-         .iconColor = tint::green, .group = 1,
-         .keywords = trNoop("charge, charging limit, battery health, capacity, history, percentage")});
-    add({.id = "general", .name = "general", .title = trNoop("General"), .icon = "general.svg",
-         .iconColor = tint::grey, .group = 2});
     add({.id = "appearance", .name = "appearance", .title = trNoop("Appearance"), .icon = "appearance.svg",
-         .iconColor = tint::teal, .group = 2,
+         .iconColor = tint::teal, .group = Personalization,
          .keywords = trNoop("theme, dark mode, light mode, accent color, dim wallpaper")});
+    add({.id = "background", .name = "background", .title = trNoop("Wallpaper"), .icon = "wallpaper.svg",
+         .iconColor = tint::sage, .group = Personalization,
+         .keywords = trNoop("background, desktop picture, image")});
     add({.id = "dock", .name = "dock", .title = trNoop("Dock & Desktop"), .icon = "dock.svg",
-         .iconColor = tint::violet, .group = 2,
+         .iconColor = tint::violet, .group = Personalization,
          .keywords = trNoop("taskbar, position, size, icon size, dock background, magnification, auto hide, "
                             "glass effect")});
     add({.id = "display", .name = "display", .title = trNoop("Display"), .icon = "display.svg",
-         .iconColor = tint::blue, .group = 2,
+         .iconColor = tint::blue, .group = Personalization,
          .keywords = trNoop("monitor, screen, resolution, refresh rate, scaling, brightness, rotation")});
     add({.id = "menubar", .name = "menubar", .title = trNoop("Menu Bar"), .icon = "menubar.svg",
-         .iconColor = tint::grey, .group = 2,
+         .iconColor = tint::grey, .group = Personalization,
          .keywords = trNoop("top bar, controls, Wi-Fi, Bluetooth, battery, sound, volume, corner radius, rounded, "
                             "clock, date, time, notifications, dark mode, theme, network speed, bandwidth, upload, "
                             "download, brightness, status items, indicators, menu bar items")});
-    add({.id = "background", .name = "background", .title = trNoop("Wallpaper"), .icon = "wallpaper.svg",
-         .iconColor = tint::sage, .group = 2,
-         .keywords = trNoop("background, desktop picture, image")});
+    add({.id = "general", .name = "general", .title = trNoop("General"), .icon = "general.svg",
+         .iconColor = tint::grey, .group = System,
+         .keywords = trNoop("about, language, region, date, time, default apps, software update")});
     add({.id = "notifications", .name = "notifications", .title = trNoop("Notifications"),
-         .icon = "notifications.svg", .iconColor = tint::rose,
-         .group = 3,
+         .icon = "notifications.svg", .iconColor = tint::rose, .group = System,
          .keywords = trNoop("do not disturb, banners, alerts")});
     add({.id = "sound", .name = "sound", .title = trNoop("Sound"), .icon = "sound.svg",
-         .iconColor = tint::rose, .group = 3,
+         .iconColor = tint::rose, .group = System,
          .keywords = trNoop("audio, volume, speakers, headphones, microphone, input, output")});
-    add({.id = "privacy", .name = "privacy", .title = trNoop("Privacy"), .icon = "lock",
-         .iconColor = tint::blue, .group = 4,
-         .keywords = trNoop("computer control, agents, allowed apps, permissions, device access, camera, microphone")});
     add({.id = "power", .name = "power", .title = trNoop("Power"), .icon = "power.svg",
-         .iconColor = tint::orange, .group = 4,
+         .iconColor = tint::orange, .group = System,
          .keywords = trNoop("energy, performance, power saving, sleep, turn off display")});
+    add({.id = "battery", .name = "battery", .title = trNoop("Battery"), .icon = "battery.svg",
+         .iconColor = tint::green, .group = System,
+         .keywords = trNoop("charge, charging limit, battery health, capacity, history, percentage")});
+    add({.id = "privacy", .name = "privacy", .title = trNoop("Privacy"), .icon = "lock",
+         .iconColor = tint::blue, .group = PrivacySecurity,
+         .keywords = trNoop("computer control, agents, allowed apps, permissions, device access, camera, microphone")});
     add({.id = "fingerprint", .name = "fingerprint", .title = trNoop("Fingerprint"), .icon = "fingerprint.svg",
-         .iconColor = tint::rose, .group = 4,
+         .iconColor = tint::rose, .group = PrivacySecurity,
          .keywords = trNoop("fingerprint reader, sensor, biometrics, unlock, authenticate, scan, finger"),
          .initiallyAvailable = false});
     add({.id = "accounts", .name = "accounts", .title = trNoop("Users"), .icon = "accounts.svg",
-         .iconColor = tint::amber, .group = 4,
+         .iconColor = tint::amber, .group = PrivacySecurity,
          .keywords = trNoop("accounts, password, login, administrator, avatar")});
     add({.id = "keyboard", .name = "keyboard", .title = trNoop("Keyboard"), .icon = "keyboard.svg",
-         .iconColor = tint::indigo, .group = 5,
+         .iconColor = tint::indigo, .group = Input,
          .keywords = trNoop("input method, key repeat, keyboard style")});
     add({.id = "mouse", .name = "mouse", .title = trNoop("Mouse"), .icon = "cursor.svg",
-         .iconColor = tint::sky, .group = 5,
+         .iconColor = tint::sky, .group = Input,
          .keywords = trNoop("pointer speed, acceleration, natural scrolling, left-handed")});
     add({.id = "touchpad", .name = "touchpad", .title = trNoop("Touchpad"), .icon = "touchpad.svg",
-         .iconColor = tint::grey, .group = 5,
+         .iconColor = tint::grey, .group = Input,
          .keywords = trNoop("trackpad, tap to click, natural scrolling, secondary click, pointer speed")});
     add({.id = "touchscreen", .name = "touchscreen", .title = trNoop("Touchscreen"), .icon = "touchscreen.svg",
-         .iconColor = tint::grey, .group = 5,
+         .iconColor = tint::grey, .group = Input,
          .keywords = trNoop("touch, touch screen, touch panel")});
 
     // Sub pages, opened from inside a sidebar page; search lists them after it.
@@ -137,6 +151,33 @@ static std::vector<PageInfo> makePages()
          .iconColor = tint::sky, .keywords = trNoop("license, copyright, source code, open source"),
          .parentId = "general"});
     return pages;
+}
+
+// The sidebar's sections, named by what their pages have in common. 1.2 and 1.3
+// set the groups apart with nothing but a gap, so the column of twenty-odd tiles
+// read as one long unrelated list and finding Wi-Fi meant knowing where the app
+// had put it; a name above each run says what a user is looking at instead. The
+// order is the Section enum's, so the first title is group 1.
+static const std::vector<const char*>& kGroupTitlesRef()
+{
+    static const std::vector<const char*> titles = {
+            trNoop("Network"), trNoop("Personalization"), trNoop("System"), trNoop("Privacy & Security"),
+            trNoop("Input"),
+    };
+    return titles;
+}
+
+const std::vector<const char*>& groupTitles()
+{
+    return kGroupTitlesRef();
+}
+
+std::string groupTitle(int group)
+{
+    const std::vector<const char*>& titles = kGroupTitlesRef();
+    if (group < 1 || group > int(titles.size()))
+        return {};
+    return tr(titles[size_t(group - 1)]);
 }
 
 struct Registration

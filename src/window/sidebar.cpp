@@ -32,6 +32,10 @@ namespace settings {
 
 static constexpr double kSearchHeight = 28;
 static constexpr double kIconTile = 24;
+// A group's name is one line of text, given the room a line needs rather than the
+// room the text happens to take, so the gap above an entry is the same wherever
+// the name is long or short.
+static constexpr double kGroupHeaderHeight = 14;
 
 static bool windowActive(const View* view)
 {
@@ -130,9 +134,39 @@ private:
     bool m_pressed = false;
 };
 
+// A section's name, above the run of entries it describes: smaller than they
+// are, grey, and not something you click - it says where you are rather than
+// taking you anywhere. The weight and colour are the ones a page's own section
+// title uses, so the sidebar and the pages beside it speak with one voice.
+class SidebarGroupHeader : public Label
+{
+public:
+    explicit SidebarGroupHeader(std::string text)
+        : Label(std::move(text))
+    {
+        setWeight(500);
+        setColor(ColorId::DisabledText);
+    }
+
+protected:
+    void layout() override
+    {
+        const Theme& theme = Theme::current();
+        const double fontSize = metrics::points(std::max(theme.fontPointSize - 2, 1.0));
+        if (fontSize != m_fontSize) {
+            m_fontSize = fontSize;
+            setFontSize(fontSize);
+        }
+        Label::layout();
+    }
+
+private:
+    double m_fontSize = 0;
+};
+
 // The entries of the sidebar or of a search, by group, as a list view
-// lays them out: a gap sets each group apart, and the spacing runs between
-// entries.
+// lays them out: a gap - and, in the sidebar itself, the group's name - sets
+// each group apart, and the spacing runs between entries.
 class SidebarList : public View
 {
 public:
@@ -148,7 +182,16 @@ public:
             takeChild(children().front().get());
         m_entries = std::move(entries);
         m_items.clear();
+        m_headers.clear();
+        int shown = 0;
         for (size_t i = 0; i < m_entries.size(); ++i) {
+            const int group = m_entries[i].rootPage->group;
+            if (m_showsGroups && group != shown) {
+                shown = group;
+                SidebarGroupHeader* header = addChild<SidebarGroupHeader>(groupTitle(group));
+                header->setName(m_namePrefix + "group-" + std::to_string(group));
+                m_headers.push_back({group, header});
+            }
             SidebarItem* item = addChild<SidebarItem>(*m_entries[i].page);
             item->setName(m_namePrefix + m_entries[i].page->id);
             item->onClicked = [this, i] {
@@ -171,6 +214,10 @@ public:
 
     // Names the entries for layout dumps: the prefix, then the page's id.
     void setNamePrefix(std::string prefix) { m_namePrefix = std::move(prefix); }
+
+    // Whether each group of entries gets its name above it. The sidebar's own
+    // list does; a search's results do not.
+    void setShowsGroups(bool shows) { m_showsGroups = shows; }
 
     const std::vector<Entry>& entries() const { return m_entries; }
 
@@ -210,17 +257,37 @@ private:
         const double width = geometry().width - 2 * metrics::sidebarMargin;
         double y = 0;
         int group = 0;
+        size_t header = 0;
         for (size_t i = 0; i < m_items.size(); ++i) {
             const int entryGroup = m_entries[i].rootPage->group;
-            if (i == 0) {
-                group = entryGroup;
-                y += metrics::sidebarMargin;
-            } else {
-                if (entryGroup != group) {
-                    group = entryGroup;
-                    y += metrics::sidebarGroupSpacing;
+            const bool newGroup = entryGroup != group;
+            group = entryGroup;
+            if (m_showsGroups) {
+                // A group's name goes into the gap that has always set the group
+                // apart, and the group's first entry follows the name by the
+                // spacing between neighbours.
+                if (i == 0) {
+                    y += metrics::sidebarMargin;
+                } else {
+                    y += newGroup ? metrics::sidebarGroupSpacing : metrics::sidebarItemSpacing;
                 }
-                y += metrics::sidebarItemSpacing;
+                if (newGroup && header < m_headers.size()) {
+                    if (place)
+                        m_headers[header].second->setGeometry({metrics::sidebarMargin, y, width, kGroupHeaderHeight});
+                    ++header;
+                    y += kGroupHeaderHeight + metrics::sidebarItemSpacing;
+                }
+            } else {
+                // The plain list a search shows: a handful of matches, each one a page
+                // the query found, and whose section they came from is not something a
+                // result list has room to say.
+                if (i == 0) {
+                    y += metrics::sidebarMargin;
+                } else {
+                    if (newGroup)
+                        y += metrics::sidebarGroupSpacing;
+                    y += metrics::sidebarItemSpacing;
+                }
             }
             if (place)
                 m_items[i]->setGeometry({metrics::sidebarMargin, y, width, metrics::sidebarItemHeight});
@@ -233,7 +300,9 @@ private:
     ScrollView* m_revealIn = nullptr;
     std::vector<Entry> m_entries;
     std::vector<SidebarItem*> m_items;
+    std::vector<std::pair<int, SidebarGroupHeader *>> m_headers;
     int m_current = -1;
+    bool m_showsGroups = false;
 };
 
 Sidebar::Sidebar()
@@ -251,6 +320,7 @@ Sidebar::Sidebar()
     m_listScroll->setName("sidebar:list");
     m_list = m_listScroll->setContent<SidebarList>();
     m_list->setNamePrefix("sidebar:");
+    m_list->setShowsGroups(true);
     m_list->onClicked = [this](int index) {
         const auto& entry = m_list->entries()[size_t(index)];
         if (onActivated)

@@ -25,14 +25,22 @@ TEST(GeneralPage, LeadsToTheSystemWidePages)
     }
 }
 
-TEST(GeneralPage, SitsAboveAppearance)
+// 1.4 sorts the sidebar into named sections, and General is what the System section
+// opens with: after the last of the pages that decide how the desktop looks, before
+// the ones that tell the user about it. Sub pages stay out of the column, which is
+// the sidebar page's own list rather than everything the app has.
+TEST(GeneralPage, OpensTheSystemSection)
 {
     Scenario scenario;
     TestDriver& driver = scenario.driver;
-    scrollTo(driver, "sidebar:list", "sidebar:appearance");
+    scrollTo(driver, "sidebar:list", "sidebar:general");
     const RectF general = driver.frame("sidebar:general");
     const RectF appearance = driver.frame("sidebar:appearance");
-    EXPECT_LT(general.y, appearance.y);
+    const RectF notifications = driver.frame("sidebar:notifications");
+    EXPECT_GT(general.y, appearance.y);
+    EXPECT_LT(general.y, notifications.y);
+    const RectF system = driver.frame("sidebar:group-3");
+    EXPECT_LT(system.y + system.height, general.y);
     EXPECT_TRUE(driver.findAll("sidebar:language").empty());
     EXPECT_TRUE(driver.findAll("sidebar:datetime").empty());
     EXPECT_TRUE(driver.findAll("sidebar:about").empty());
