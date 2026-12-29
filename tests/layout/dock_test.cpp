@@ -8,6 +8,7 @@
 #include "widgets/sliderrow.h"
 
 using namespace cutefish::ui;
+using settings::SliderRow;
 using settings::testing::findView;
 
 TEST(DockPage, DisplayModeGoesUnderItsLabelInANarrowWindow)
