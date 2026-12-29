@@ -8,6 +8,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include "base/dbus.h"
@@ -73,7 +74,12 @@ void addAppearanceSetting(cutefish::base::dbus::Object& object, FakeAppearance& 
             std::lock_guard guard(fake.mutex);
             fake.*field = value;
         }
-        fake.record(setter);
+        // A weight is a number the page cares about echoing back, so it is kept;
+        // the text and point-size setters are only counted.
+        if constexpr (std::is_same_v<T, int32_t>)
+            fake.record(setter, int32_t(value));
+        else
+            fake.record(setter);
         object.emitSignal(name + "Changed");
     });
 }
