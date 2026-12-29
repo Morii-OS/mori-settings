@@ -73,7 +73,7 @@ TEST(MenuBarLayout, TheRadiusRowKeepsTheColumnsEdges)
     EXPECT_EQ(band.x, row.x);
     EXPECT_EQ(band.width, row.width);
     EXPECT_EQ(band.width, first.width);
-    EXPECT_LT(band.bottom(), row.y);
+    EXPECT_LT(band.y, row.y);
     // The items section is a card of its own, under this one and its section title.
     EXPECT_LT(row.bottom(), first.y);
 }

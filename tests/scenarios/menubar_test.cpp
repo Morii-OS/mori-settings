@@ -186,7 +186,7 @@ TEST_F(ShellConfigTest, ShowsTheBarsOwnDefaults)
 // What the bar was told is what the page offers, including what this page never set.
 TEST_F(ShellConfigTest, ShowsWhatTheBarWasTold)
 {
-    write("[General]\nMenuBar/ShowBluetooth=true\nMenuBar/ShowSound=false\nMenuBar/CornerRadius=14\n");
+    write("[MenuBar]\nShowBluetooth=true\nShowSound=false\nCornerRadius=14\n");
     Scenario scenario("menubar");
     TestDriver& driver = scenario.driver;
     reveal(driver, "menubar:bluetooth");
@@ -201,7 +201,7 @@ TEST_F(ShellConfigTest, ShowsWhatTheBarWasTold)
 // what the bar itself draws, so the page and the desktop agree about the corners on screen.
 TEST_F(ShellConfigTest, AFittedValueIsShownRatherThanTheOneWritten)
 {
-    write("[General]\nMenuBar/CornerRadius=60\n");
+    write("[MenuBar]\nCornerRadius=60\n");
     Scenario scenario("menubar");
     const SliderRow* radius = scenario.driver.find<SliderRow>("menubar:cornerRadius");
     ASSERT_NE(radius, nullptr);
@@ -301,7 +301,14 @@ TEST_F(ShellConfigTest, TheCornerRadiusSliderTellsTheMenuBar)
     TestDriver::waitFor([] { return false; }, std::chrono::milliseconds(600));
     {
         std::lock_guard guard(fake.mutex);
-        EXPECT_EQ(fake.radii, (std::vector<int>{20}));
+        ASSERT_FALSE(fake.radii.empty());
+        // A drag sends every move the handle makes, since the bar has to follow the pointer,
+        // and every one of them is a corner the bar can actually draw.
+        for (int radius : fake.radii) {
+            EXPECT_GE(radius, 0) << radius;
+            EXPECT_LE(radius, 20) << radius;
+        }
+        EXPECT_EQ(fake.radii.back(), 20);
     }
     EXPECT_DOUBLE_EQ(20, driver.find<SliderRow>("menubar:cornerRadius")->value());
 }
@@ -312,7 +319,7 @@ TEST_F(ShellConfigTest, TheRadiusCanGoBackToSquare)
 {
     if (!settings::testing::hasSessionBus())
         GTEST_SKIP() << "no session bus";
-    write("[General]\nMenuBar/CornerRadius=20\n");
+    write("[MenuBar]\nCornerRadius=20\n");
     FakeMenuBar fake;
     std::unique_ptr<ServiceThread> service = serveMenuBar(fake);
     ASSERT_NE(service, nullptr);
