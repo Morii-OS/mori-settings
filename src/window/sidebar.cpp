@@ -26,6 +26,7 @@
 #include "window/settingswindow.h"
 
 using namespace cutefish::ui;
+using cutefish::i18n::format;
 using cutefish::i18n::tr;
 
 namespace settings {
@@ -43,14 +44,22 @@ static bool windowActive(const View* view)
     return !window || window->isActive();
 }
 
-// One entry: its tile and title, with the press and current backgrounds.
+// One entry: its tile and title, with the press and current backgrounds. A search
+// result names the sidebar page it opens from as well, in the same line's grey,
+// because a result list has thrown the sidebar's ordering away and "Proxy" on its
+// own does not say where it lives.
 class SidebarItem : public View
 {
 public:
-    explicit SidebarItem(const PageInfo& page)
+    explicit SidebarItem(const PageInfo& page, std::string rootTitle = {})
     {
         m_icon = addChild<RowIcon>(page.icon, page.iconColor);
         m_title = addChild<Label>(tr(page.title.c_str()));
+        if (!rootTitle.empty()) {
+            m_title->setText({});
+            m_title->setSpans({{tr(page.title.c_str()), 0, {}},
+                               {"  " + format(tr("in {page}"), {{"page", rootTitle}}), 400, ColorId::DisabledText}});
+        }
         m_title->setVerticallyCentered(true);
     }
 
@@ -61,6 +70,9 @@ public:
         m_current = current;
         requestPaint();
     }
+
+    // The title's own name, so a dump and a test can read the line the entry shows.
+    void setTitleName(std::string name) { m_title->setName(std::move(name)); }
 
     bool acceptsPointer() const override { return true; }
 
@@ -192,8 +204,15 @@ public:
                 header->setName(m_namePrefix + "group-" + std::to_string(group));
                 m_headers.push_back({group, header});
             }
-            SidebarItem* item = addChild<SidebarItem>(*m_entries[i].page);
-            item->setName(m_namePrefix + m_entries[i].page->id);
+            // A result that is a sub page says where it is opened from; the sidebar's
+            // own entries are the pages themselves and need no such note.
+            const Entry& entry = m_entries[i];
+            SidebarItem* item = addChild<SidebarItem>(*entry.page,
+                                                      entry.page == entry.rootPage
+                                                              ? std::string{}
+                                                              : tr(entry.rootPage->title.c_str()));
+            item->setName(m_namePrefix + entry.page->id);
+            item->setTitleName(m_namePrefix + entry.page->id + "Title");
             item->onClicked = [this, i] {
                 if (onClicked)
                     onClicked(int(i));

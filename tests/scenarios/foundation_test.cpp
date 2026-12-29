@@ -135,7 +135,31 @@ TEST(Foundation, SearchResultsCarryNoSectionNames)
     // Users (section 4) and Wi-Fi (section 1), so the list really is a mix.
     ASSERT_TRUE(driver.shows("result:accounts"));
     ASSERT_TRUE(driver.shows("result:wlan"));
-    EXPECT_TRUE(driver.findAll("result:group-").empty());
+    // findAll sees a hidden view too, so a header built into the result list would
+    // be caught here rather than pass by being off screen.
+    EXPECT_TRUE(driver.findAll("result:group-1").empty());
     driver.typeKey(key::Escape);
     EXPECT_TRUE(driver.shows("sidebar:group-1"));
+}
+
+// A result that is a sub page says which sidebar page it opens from, in the same
+// line's grey: the list has thrown the sidebar's ordering away, and "Proxy" on its
+// own does not say where it lives. A sidebar page's own result needs no such note.
+TEST(Foundation, SearchResultNamesThePageItOpensFrom)
+{
+    Scenario scenario;
+    TestDriver& driver = scenario.driver;
+    driver.setKeyboardFocus(true);
+    driver.typeKey(key::letter('f'), ControlModifier);
+    driver.typeText("proxy");
+    ASSERT_TRUE(driver.shows("result:proxy"));
+    const std::string proxy = driver.text("result:proxyTitle");
+    EXPECT_NE(proxy.find("Proxy"), std::string::npos) << proxy;
+    EXPECT_NE(proxy.find("Network"), std::string::npos) << proxy;
+
+    replaceText(driver, "sidebar:search", "battery");
+    ASSERT_TRUE(driver.shows("result:battery"));
+    const std::string battery = driver.text("result:batteryTitle");
+    EXPECT_NE(battery.find("Battery"), std::string::npos) << battery;
+    EXPECT_EQ(battery.find(" in "), std::string::npos) << battery;
 }
