@@ -5,6 +5,7 @@
 
 #include "pagetest.h"
 #include "ui/segmented_control.h"
+#include "widgets/sliderrow.h"
 
 using namespace cutefish::ui;
 using settings::testing::findView;
@@ -58,4 +59,28 @@ TEST(DockPage, DisplayModeTakesHalfTheRowWhenItsLabelsFit)
     ASSERT_NE(control, nullptr);
     // The page, the card's padding on both sides, half of the rest.
     EXPECT_EQ(control->geometry().width, 286);
+}
+
+// The container's control is a row of its own, not a second knob on the icons': it comes
+// after them in the same card, takes the same width, and keeps its own height at every width
+// the window can be.
+TEST(DockPage, TheTwoSizeRowsAreRowsOfTheirOwn)
+{
+    PageFixture page("dock");
+    Window& window = page.window->window();
+    for (const int width : {640, 900, 1440}) {
+        window.resize({width, 820});
+        window.grab();
+        auto* icons = findView<SliderRow>(window.contentView(), "dock:size");
+        auto* background = findView<SliderRow>(window.contentView(), "dock:backgroundSize");
+        ASSERT_NE(icons, nullptr) << width;
+        ASSERT_NE(background, nullptr) << width;
+        // One card, one below the other, never overlapping.
+        ASSERT_EQ(icons->parent(), background->parent());
+        EXPECT_LT(icons->geometry().bottom(), background->geometry().y) << width;
+        EXPECT_NEAR(icons->geometry().width, background->geometry().width, 0.01) << width;
+        EXPECT_GT(icons->geometry().height, 40) << width;
+        EXPECT_GT(background->geometry().height, 40) << width;
+        EXPECT_EQ(icons->geometry().x, background->geometry().x) << width;
+    }
 }

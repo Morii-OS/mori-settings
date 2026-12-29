@@ -11,6 +11,7 @@
 #include "base/paths.h"
 #include "base/settings.h"
 #include "cutefish/appearance/appearance.h"
+#include "pages/dock/docksizes.h"
 #include "ui/layout.h"
 #include "ui/cell_layout.h"
 #include "ui/segmented_control.h"
@@ -44,6 +45,13 @@ public:
     {
         const Settings shell(paths::cutefishConfig("shell"));
         m_iconSize = int(shell.intValue("Dock/IconSize"));
+        // The container has its own key and its own number. A file written before it had a
+        // setting of its own holds the thickness those icons already drew, so this starts on
+        // the dock the user is looking at rather than on a size nobody chose; the shell
+        // clamps the same range, so what is shown is what it accepts.
+        m_backgroundSize = int(std::clamp<int64_t>(
+                shell.intValue("Dock/BackgroundSize", docksizes::inheritedBackgroundSize(m_iconSize)),
+                int64_t(docksizes::kSmallestBackgroundSize), int64_t(docksizes::kLargestBackgroundSize)));
         m_direction = int(shell.intValue("Dock/Direction"));
         m_visibility = int(shell.intValue("Dock/Visibility"));
         m_style = shell.intValue("Dock/Style", 0) == 1 ? 1 : 0;
@@ -55,12 +63,27 @@ public:
 
     int iconSize() const { return m_iconSize; }
     // Called on every slider move; none of these waits for the dock.
+    // The icons only: setBackgroundSize() below is the other control's own path, and the
+    // shell writes Dock/IconSize here and Dock/BackgroundSize there, never the other one.
     void setIconSize(int size)
     {
         if (size == m_iconSize)
             return;
         m_dock.send("setIconSize", int32_t(size));
         m_iconSize = size;
+    }
+
+    // What the dock's rounded container measures: its thickness, its corner radius and its
+    // room at the ends of the row. Nothing here reads or sends an icon size.
+    int backgroundSize() const { return m_backgroundSize; }
+    void setBackgroundSize(int size)
+    {
+        size = int(std::clamp<int64_t>(size, int64_t(docksizes::kSmallestBackgroundSize),
+                                       int64_t(docksizes::kLargestBackgroundSize)));
+        if (size == m_backgroundSize)
+            return;
+        m_dock.send("setBackgroundSize", int32_t(size));
+        m_backgroundSize = size;
     }
 
     // 0 left, 1 bottom, 2 right.
@@ -137,6 +160,7 @@ public:
 private:
     dbus::Proxy m_dock;
     int m_iconSize = 0;
+    int m_backgroundSize = docksizes::kBaseBackgroundSize;
     int m_direction = 0;
     int m_visibility = 0;
     int m_style = 0;
@@ -260,12 +284,13 @@ public:
         updateDirection();
 
         Card* sliders = content()->addChild<Card>(Card::Style::List);
-        SliderRow* size = sliders->addChild<SliderRow>(tr("Size"));
+        SliderRow* size = sliders->addChild<SliderRow>(tr("Icon size"));
         size->setName("dock:size");
         size->setCaptions(tr("Small"), tr("Large"));
-        // The value is the icon size itself; the dock derives its paddings
-        // from it (54 is the design baseline).
-        size->setRange(32, 128);
+        // The icons only. The container beside them is the row after this one's own
+        // setting, so the dock's paddings, its corners and the screen room it takes are no
+        // longer something an icon size decides (54 is the design baseline).
+        size->setRange(docksizes::kSmallestIconSize, docksizes::kLargestIconSize);
         size->setStepSize(1);
         size->setValue(m_settings.iconSize());
         // The dock reports no changes back, so the row learns the new value
@@ -273,6 +298,21 @@ public:
         size->onMoved = [this, size](double value) {
             m_settings.setIconSize(int(std::round(value)));
             size->setValue(m_settings.iconSize());
+        };
+        SliderRow* background = sliders->addChild<SliderRow>(tr("Background size"));
+        background->setName("dock:backgroundSize");
+        background->setCaptions(tr("Smaller"), tr("Larger"));
+        // The rounded container on its own: its thickness, its corner radius and the room it
+        // keeps at the ends of the row. This range is the container's and does not follow the
+        // icons above; where a container thinner than the icon row would cut an icon or a
+        // running dot off, the shell draws itself thick enough to hold them and keeps this
+        // number as it was stored.
+        background->setRange(docksizes::kSmallestBackgroundSize, docksizes::kLargestBackgroundSize);
+        background->setStepSize(1);
+        background->setValue(m_settings.backgroundSize());
+        background->onMoved = [this, background](double value) {
+            m_settings.setBackgroundSize(int(std::round(value)));
+            background->setValue(m_settings.backgroundSize());
         };
         SliderRow* magnification = sliders->addChild<SliderRow>(tr("Magnification"));
         magnification->setName("dock:magnification");

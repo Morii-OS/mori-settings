@@ -42,7 +42,8 @@ static std::vector<PageInfo> makePages()
          .keywords = trNoop("theme, dark mode, light mode, accent color, dim wallpaper")});
     add({.id = "dock", .name = "dock", .title = trNoop("Dock & Desktop"), .icon = "dock.svg",
          .iconColor = Color::rgb(0x8585FC), .group = 2,
-         .keywords = trNoop("taskbar, position, size, auto hide, glass effect")});
+         .keywords = trNoop("taskbar, position, size, icon size, dock background, magnification, auto hide, "
+                            "glass effect")});
     add({.id = "display", .name = "display", .title = trNoop("Display"), .icon = "display.svg",
          .iconColor = Color::rgb(0x0087ED), .group = 2,
          .keywords = trNoop("monitor, screen, resolution, refresh rate, scaling, brightness, rotation")});
