@@ -27,6 +27,9 @@ struct FakeAppearance
     int32_t systemFontWeight = 400;
     bool antialias = true;
     std::string hintStyle = "hintfull";
+    std::string cursorTheme = "Mori";
+    bool cursorFollowsTheme = true;
+    int32_t cursorSize = 24;
     // On the service thread only.
     cutefish::base::dbus::Object* object = nullptr;
 
@@ -97,6 +100,10 @@ inline std::shared_ptr<void> serveAppearance(cutefish::base::dbus::Connection& b
     addAppearanceSetting(*object, fake, "systemFontPointSize", "setSystemFontPointSize",
                          &FakeAppearance::systemFontPointSize);
     addAppearanceSetting(*object, fake, "systemFontWeight", "setSystemFontWeight", &FakeAppearance::systemFontWeight);
+    addAppearanceSetting(*object, fake, "cursorTheme", "setCursorTheme", &FakeAppearance::cursorTheme);
+    addAppearanceSetting(*object, fake, "cursorFollowsTheme", "setCursorFollowsTheme",
+                         &FakeAppearance::cursorFollowsTheme);
+    addAppearanceSetting(*object, fake, "cursorSize", "setCursorSize", &FakeAppearance::cursorSize);
     object->addMethod("setFontRendering", [&fake, &object](bool value, const std::string& hint) {
         {
             std::lock_guard guard(fake.mutex);

@@ -12,7 +12,9 @@
 #include "ui/layout.h"
 #include "ui/cell_layout.h"
 #include "ui/slider.h"
+#include "ui/switch.h"
 #include "widgets/card.h"
+#include "widgets/listrow.h"
 #include "widgets/imageselectionitem.h"
 #include "widgets/metrics.h"
 #include "widgets/sections.h"
@@ -60,11 +62,24 @@ public:
                                                             theme.name, SizeF{104, 64}, 0);
             const std::string id = theme.id;
             item->onClicked = [this, id] {
-                if (themeIndex(m_appearance.cursorTheme()) != themeIndex(id))
-                    m_appearance.setCursorTheme(id);
+                if (themeIndex(m_appearance.cursorTheme()) == themeIndex(id))
+                    return;
+                m_appearance.setCursorTheme(id);
+                // Naming a pointer is a choice, and a choice is the end of the
+                // mode making it - otherwise the next sunset quietly undoes it.
+                if (m_appearance.cursorFollowsTheme())
+                    m_appearance.setCursorFollowsTheme(false);
             };
             m_items.push_back(item);
         }
+
+        // The tiles above show a name; this says who chose it.
+        Card* follow = themes->addChild<Card>(Card::Style::List);
+        m_follows = follow->addChild<SwitchRow>(tr("Follow Light and Dark Mode"));
+        m_follows->setSeparatorVisible(false);
+        m_follows->setName("cursortheme:follows");
+        m_follows->control()->setName("cursortheme:followsSwitch");
+        m_follows->onToggled = [this](bool checked) { m_appearance.setCursorFollowsTheme(checked); };
 
         Section* size = content()->addChild<Section>(tr("Cursor size"));
         Card* sizeCard = size->addChild<Card>();
@@ -99,6 +114,7 @@ private:
         const int current = themeIndex(m_appearance.cursorTheme().empty() ? "default" : m_appearance.cursorTheme());
         for (size_t i = 0; i < m_items.size(); ++i)
             m_items[i]->setChecked(int(i) == current);
+        m_follows->setChecked(m_appearance.cursorFollowsTheme());
         const int size = std::clamp(m_appearance.cursorSize(), 16, 64);
         m_slider->slider()->setValue(size);
         m_size->setText(std::to_string(size));
@@ -108,6 +124,7 @@ private:
     cutefish::base::Subscription m_subscription;
     CursorTheme::List m_themes;
     std::vector<ImageSelectionItem*> m_items;
+    SwitchRow* m_follows;
     RowSlider* m_slider;
     Label* m_size;
 };
