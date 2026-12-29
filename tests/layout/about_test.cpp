@@ -3,9 +3,13 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <vector>
+
+#include <unistd.h>
 
 #include "pagetest.h"
 #include "widgets/picture.h"
@@ -27,33 +31,84 @@ std::string read(const std::string& path)
 
 } // namespace
 
-// The About page is where a person goes to find out what they are running, so the mark at
-// the top of it has to be Mori's, and it has to be the one mark the project drew rather than
-// a second version of it invented here.
+// The brand resolver reads $MORI_BRAND_DIR first, so a test can stand up the master
+// names without installing anything. Only the names matter here: what the masters are
+// made of is mori-toolkit's tests' business.
+class ScopedBrandDirectory
+{
+public:
+    ScopedBrandDirectory()
+    {
+        char tmpl[] = "/tmp/mori-settings-brand-XXXXXX";
+        const char* dir = ::mkdtemp(tmpl);
+        EXPECT_NE(dir, nullptr);
+        m_dir = dir;
+        if (const char* saved = ::getenv("MORI_BRAND_DIR"))
+            m_previous = saved;
+        for (const char* stem : {"mori-bloom", "mori-bloom-symbolic", "mori-bloom-micro"}) {
+            for (const char* ink : {"-dark", "-light", ""}) {
+                const std::string name = m_dir + '/' + stem + ink + ".svg";
+                std::ofstream out(name);
+                out << "<svg/>";
+                m_files.push_back(name);
+            }
+        }
+        ::setenv("MORI_BRAND_DIR", m_dir.c_str(), 1);
+    }
+
+    ~ScopedBrandDirectory()
+    {
+        for (const std::string& file : m_files)
+            ::remove(file.c_str());
+        ::rmdir(m_dir.c_str());
+        if (m_previous.empty())
+            ::unsetenv("MORI_BRAND_DIR");
+        else
+            ::setenv("MORI_BRAND_DIR", m_previous.c_str(), 1);
+    }
+
+    const std::string& dir() const { return m_dir; }
+
+private:
+    std::string m_dir;
+    std::string m_previous;
+    std::vector<std::string> m_files;
+};
+
+// The About page is where a person goes to find out what they are running, so the mark
+// at the top of it has to be Mori's, and it has to be the one mark the project drew. It
+// used to be a copy of the bloom redrawn here in three sage tones, which was a second
+// identity waiting to drift; it now comes from the same resolver the menu bar, the login
+// screen and the boot splash ask.
 TEST(AboutPage, CarriesTheMoriBloom)
 {
+    ScopedBrandDirectory brand;
     PageFixture page("about");
     Window& window = page.window->window();
-    auto* brand = findView<Picture>(window.contentView(), "about:brand");
-    ASSERT_NE(brand, nullptr);
-    EXPECT_TRUE(brand->path().ends_with("/images/mori-bloom.svg")) << brand->path();
+    auto* logo = findView<Picture>(window.contentView(), "about:brand");
+    ASSERT_NE(logo, nullptr);
 
-    // The file the page points at is the identity master, unchanged: the canvas the bloom is
-    // drawn on and the gradient id the artwork carries, not a redrawn flower.
-    const std::string asset = read(std::string(SETTINGS_SOURCE_DIR) + "/images/mori-bloom.svg");
-    ASSERT_FALSE(asset.empty());
-    EXPECT_NE(asset.find("viewBox=\"0 0 512 512\""), std::string::npos);
-    EXPECT_NE(asset.find("id=\"bloom\""), std::string::npos);
-    EXPECT_NE(asset.find("#2F5B58"), std::string::npos);
-    EXPECT_NE(asset.find("#9FB79A"), std::string::npos);
+    // The tone master, in the ink the current theme's ground needs.
+    EXPECT_EQ(brand.dir() + (Theme::current().darkMode ? "/mori-bloom-dark.svg"
+                                                       : "/mori-bloom-light.svg"),
+              logo->path());
 
-    // The mark is square, and full colour, so it gets its own space rather than being
-    // stretched into a banner the way the logo it replaced was.
+    // Square, at the size the page asks for, and not stretched into a banner the way the
+    // logo it replaced was.
     const RectF rect = windowRect(window, "about:brand");
     EXPECT_EQ(rect.width, 96);
     EXPECT_EQ(rect.height, 96);
-    // Above the page's own minimum for a full-colour mark.
+    // Above the 48 px floor the fold measured off the reference stops reading.
     EXPECT_GE(rect.width, 48);
+}
+
+// What the page used to show, and what must not come back: neither the eye logo of the
+// desktop Mori derives from nor a settings-local copy of Mori's own mark is one of the
+// pictures this application installs. One identity, installed once, by mori-toolkit.
+TEST(AboutPage, InstallsNoBrandImageOfItsOwn)
+{
+    EXPECT_TRUE(read(std::string(SETTINGS_SOURCE_DIR) + "/images/logo.svg").empty());
+    EXPECT_TRUE(read(std::string(SETTINGS_SOURCE_DIR) + "/images/mori-bloom.svg").empty());
 }
 
 // What the page used to show, and what must not come back: the eye logo of the desktop Mori
