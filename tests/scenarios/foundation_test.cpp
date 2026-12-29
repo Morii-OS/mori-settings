@@ -100,10 +100,13 @@ TEST(Foundation, SearchMatchesWordStarts)
     // "fo" finds Fonts, a sub page of Appearance, but not Power's "performance".
     EXPECT_TRUE(driver.shows("result:fonts"));
     EXPECT_TRUE(driver.findAll("result:power").empty());
-    // Return opens the first result, Language & Region, for its "formats".
-    EXPECT_TRUE(driver.shows("result:language"));
+    // Return opens the first result, which is the one whose section comes first:
+    // 1.4 runs Personalization ahead of System, so Fonts - Appearance's sub page -
+    // is above Language & Region and its "formats".
+    ASSERT_TRUE(driver.shows("result:language"));
+    EXPECT_LT(driver.frame("result:fonts").y, driver.frame("result:language").y);
     driver.typeKey(key::Return);
-    EXPECT_TRUE(driver.shows("page:language"));
+    EXPECT_TRUE(driver.shows("page:fonts"));
     // Escape clears the search and shows the sidebar again.
     driver.typeKey(key::Escape);
     EXPECT_TRUE(driver.shows("sidebar:appearance"));

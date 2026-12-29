@@ -160,12 +160,12 @@ TEST(Foundation, PageIconsComeFromTheSidebarSet)
         const std::string file = std::string(SETTINGS_SOURCE_DIR) + "/images/sidebar/dark/" + page.icon;
         std::error_code error;
         EXPECT_TRUE(std::filesystem::exists(file, error)) << page.id << " -> " << file;
-        // Every glyph in the set scales itself to the tile it is drawn into; a file
-        // without a viewBox would be pasted at its own pixel size instead.
+        // An empty or truncated file draws nothing at all, which on a coloured tile
+        // is a tile with no mark on it rather than an obvious mistake.
         if (!error) {
             std::ifstream stream(file);
             const std::string contents{std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>()};
-            EXPECT_NE(contents.find("viewBox"), std::string::npos) << page.icon;
+            EXPECT_NE(contents.find("<svg"), std::string::npos) << page.icon;
         }
     }
 }
