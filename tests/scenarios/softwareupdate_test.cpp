@@ -379,7 +379,7 @@ TEST_F(SoftwareUpdatePageTest, ExplainsEachState)
     service->change();
     ASSERT_TRUE(showsTitle("An update is available and cannot be installed yet"));
     ASSERT_TRUE(waitFor([&] { return driver().shows("softwareupdate:blocked:reasons"); }));
-    EXPECT_TRUE(anyContains(texts("softwareupdate:blocked:reason"), "not enough free space"));
+    EXPECT_TRUE(anyContains(texts("softwareupdate:blocked:reasons"), "not enough free space"));
     // Nothing is offered for an install the updater would refuse the moment it is asked, so the
     // package list and its button are gone; what is left is the reason and a re-check.
     EXPECT_FALSE(driver().shows("softwareupdate:list"));
@@ -495,7 +495,13 @@ TEST_F(SoftwareUpdatePageTest, SaysWhichChannelThisMachineFollows)
     EXPECT_TRUE(anyContains(texts("softwareupdate:release:channel"), "calls itself nightly"));
     // Each reason the updater gave is its own line, in its own words, and none of them merged
     // into a paragraph a person has to read to find the one they can act on.
-    const std::vector<std::string> reasons = texts("softwareupdate:blocked:reason");
+    // Read from the card, so every reason is there rather than the first one the name
+    // finds. A row's own title label is empty here - the reason is the body under it -
+    // and an empty string is not a reason.
+    std::vector<std::string> reasons;
+    for (const std::string& one : texts("softwareupdate:blocked:reasons"))
+        if (!one.empty())
+            reasons.push_back(one);
     EXPECT_EQ(reasons.size(), 2u) << reasons.size();
     EXPECT_TRUE(anyContains(reasons, "follows the stable channel"));
     EXPECT_TRUE(anyContains(reasons, "is a pre-release"));
