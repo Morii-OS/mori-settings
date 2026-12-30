@@ -58,10 +58,13 @@ struct FakeDock
 inline std::shared_ptr<void> serveDock(cutefish::base::dbus::Connection &bus, FakeDock &fake)
 {
     auto object = std::make_shared<cutefish::base::dbus::Object>(&bus, "/Dock", "org.cutefish.Dock");
-    // The two sizes, and the rest of the service the page's other controls reach for, so a
+    // The four geometry controls, and the rest of the service the page's other rows reach
+    // for, so a
     // test's own action is the only thing that can put a call in the log.
     object->addMethod("setIconSize", [&fake](int32_t size) { fake.send("setIconSize", size); });
     object->addMethod("setBackgroundSize", [&fake](int32_t size) { fake.send("setBackgroundSize", size); });
+    object->addMethod("setIconSpacing", [&fake](int32_t size) { fake.send("setIconSpacing", size); });
+    object->addMethod("setEdgeSpacing", [&fake](int32_t size) { fake.send("setEdgeSpacing", size); });
     object->addMethod("setDirection", [&fake](int32_t value) { fake.send("setDirection", value); });
     object->addMethod("setVisibility", [&fake](int32_t value) { fake.send("setVisibility", value); });
     object->addMethod("setStyle", [&fake](int32_t value) { fake.send("setStyle", value); });
