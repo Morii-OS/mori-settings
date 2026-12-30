@@ -51,7 +51,6 @@ public:
         m_system = card->addChild<WallpaperGrid>(trc("wallpaper section", "System"));
         m_system->setName("wallpaper:system");
         m_system->setLayoutHints({.fillWidth = true});
-        m_system->setWallpapers(wallpapers::system());
         m_system->onSelected = [this](const std::string& path) { select(path); };
 
         m_folderColumn = card->addChild<ColumnLayout>();
@@ -124,9 +123,23 @@ private:
         m_appearance.setWallpaper(path);
     }
 
+    // The shipped designs, as the grid needs them. Asked of the service rather than read off disk,
+    // because the service is the one that knows a design counts only when both halves installed.
+    std::vector<wallpapers::Design> designs() const
+    {
+        std::vector<wallpapers::Design> result;
+        for (const appearance::WallpaperDesign& design : m_appearance.wallpaperConcepts())
+            result.push_back({design.id, design.light, design.dark});
+        return result;
+    }
+
     void update()
     {
         m_user->setWallpapers(m_appearance.userWallpapers());
+        // Which half of a design a person sees is the tone the desktop is in, and this runs again
+        // when that changes: the grid and the wall move together, rather than the grid offering a
+        // picture the desktop will not put up.
+        m_system->setWallpapers(wallpapers::system(designs(), m_appearance.darkMode()));
 
         const std::vector<std::string> folders = m_appearance.wallpaperFolders();
         if (folders != m_folders) {
