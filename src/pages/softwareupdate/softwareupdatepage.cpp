@@ -992,12 +992,12 @@ private:
         // showing that under "why this cannot be installed" would invent a problem.
         const bool refusing = state == SoftwareUpdate::State::Blocked;
         m_blockedSection->setVisible(refusing);
-        if (m_update.notes() != m_shownNotes) {
-            m_shownNotes = m_update.notes();
+        if (m_update.notes() != m_shownBlockedReasons) {
+            m_shownBlockedReasons = m_update.notes();
             for (ListRow* row : m_blockedRows)
                 m_blockedCard->takeChild(row);
             m_blockedRows.clear();
-            for (const std::string& note : m_shownNotes) {
+            for (const std::string& note : m_shownBlockedReasons) {
                 ListRow* row = m_blockedCard->addChild<ListRow>();
                 row->setInteractive(false);
                 row->setName("softwareupdate:blocked:reason");
@@ -1122,7 +1122,7 @@ private:
     ColumnLayout* m_blockedSection = nullptr;
     Card* m_blockedCard = nullptr;
     std::vector<ListRow*> m_blockedRows;
-    std::vector<std::string> m_shownNotes;
+    std::vector<std::string> m_shownBlockedReasons;
     Label* m_releaseName;
     SecondaryLabel* m_releaseIntro;
     ReleaseNotes* m_features;

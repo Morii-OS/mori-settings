@@ -368,7 +368,7 @@ TEST_F(SoftwareUpdatePageTest, TheRefusalFitsThePage)
 
         // Two reasons, two rows, one under the other - and each inside the card carrying them.
         std::vector<RectF> rows;
-        for (View* child : findAll<View*>(settingsWindow->currentPage())) {
+        for (View* child : findAll<View>(settingsWindow->currentPage())) {
             if (child->name() != "softwareupdate:blocked:reason")
                 continue;
             const PointF origin = child->mapToWindow({0, 0});
