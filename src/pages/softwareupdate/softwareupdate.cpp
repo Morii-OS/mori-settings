@@ -32,6 +32,8 @@ static SoftwareUpdate::State stateFromName(const std::string& name)
         return SoftwareUpdate::State::Updating;
     if (name == "restart")
         return SoftwareUpdate::State::RestartSuggested;
+    if (name == "blocked")
+        return SoftwareUpdate::State::Blocked;
     if (name == "error")
         return SoftwareUpdate::State::Error;
     return SoftwareUpdate::State::Unknown;
@@ -253,6 +255,13 @@ void SoftwareUpdate::apply(const dbus::VariantMap& properties)
         m_archive = text("Archive");
     if (properties.count("Suite"))
         m_suite = text("Suite");
+    if (properties.count("Channel"))
+        m_channel = text("Channel");
+    // The reasons an update is not possible, as the updater words them. Kept as a list because
+    // each one is a separate thing a person can act on, and joining them here would decide what
+    // reads as one sentence.
+    if (const auto it = properties.find("Notes"); it != properties.end())
+        m_notes = it->second.value<std::vector<std::string>>();
     if (properties.count("Architecture"))
         m_architecture = text("Architecture");
     if (properties.count("Fingerprint"))

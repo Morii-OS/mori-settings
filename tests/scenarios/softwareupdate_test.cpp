@@ -363,6 +363,31 @@ TEST_F(SoftwareUpdatePageTest, ExplainsEachState)
     EXPECT_EQ(driver().text("softwareupdate:action"), "Check Now");
     EXPECT_TRUE(driver().shows("softwareupdate:action"));
 
+    // Refused, and told why. The update exists and this machine has a reason not to take it,
+    // which is neither "up to date" nor a fault to diagnose.
+    service->state = "blocked";
+    service->error.clear();
+    service->notes = {"there is not enough free space for this update (the 1.0 GiB download plus "
+                     "the 1.0 GiB copy kept for rollback, on the filesystem holding "
+                     "/var/cache/apt/archives: needs 1.1 GiB free, 40.0 MiB is free)"};
+    service->change();
+    // Pending was cleared for the up-to-date step above, so nothing is on offer here and the
+    // page says the refusal rather than promising an update that is not listed.
+    ASSERT_TRUE(showsTitle("The archive is not one this machine will install from"));
+    service->pending = {{"mori-compositor", "1.3.0", "1.4.0", 1024},
+                        {"mori-settings", "1.3.0", "1.4.0", 2048}};
+    service->change();
+    ASSERT_TRUE(showsTitle("An update is available and cannot be installed yet"));
+    ASSERT_TRUE(waitFor([&] { return driver().shows("softwareupdate:blocked:reasons"); }));
+    EXPECT_TRUE(anyContains(texts("softwareupdate:blocked:reason"), "not enough free space"));
+    // Nothing is offered for an install the updater would refuse the moment it is asked, so the
+    // package list and its button are gone; what is left is the reason and a re-check.
+    EXPECT_FALSE(driver().shows("softwareupdate:list"));
+    EXPECT_EQ(driver().text("softwareupdate:action"), "Check Now");
+    service->calls.clear();
+    driver().click("softwareupdate:action");
+    ASSERT_TRUE(asked("Check"));
+
     // A failure while updating says so.
     service->state = "updating";
     service->change();
@@ -443,6 +468,39 @@ TEST_F(SoftwareUpdatePageTest, NamesTheReleaseTheArchiveOffered)
         driver().layout();
         return !driver().shows("softwareupdate:release");
     }));
+}
+
+// Which release channel a machine follows is the suite in its apt source, and what the archive
+// calls itself is a value inside the signature. They are two different facts, and the page has to
+// be able to show one against the other, because a stable machine being handed a nightly index is
+// an update that will not happen and a person who is told nothing has no way to find that out.
+TEST_F(SoftwareUpdatePageTest, SaysWhichChannelThisMachineFollows)
+{
+    ASSERT_TRUE(openPage());
+    ASSERT_TRUE(showsTitle("2 updates available"));
+    // The machine and the archive agree, so the row says one thing and nothing is refused.
+    EXPECT_TRUE(contains(texts("softwareupdate:release:channel"), "nightly"));
+    EXPECT_FALSE(contains(texts("softwareupdate:release:channel"), "calls itself"));
+    EXPECT_FALSE(driver().shows("softwareupdate:blocked:reasons"));
+
+    service->state = "blocked";
+    service->channel = "stable";
+    service->notes = {"this machine follows the stable channel (suite trixie-stable), and "
+                      "https://cdn.morii-os.dev/mori-os publishes nightly. Nothing was offered.",
+                      "the stable channel was published version 1.4.0~rc1, which is a pre-release."};
+    service->change();
+    ASSERT_TRUE(waitFor([&] { return driver().shows("softwareupdate:blocked:reasons"); }));
+    // Both names on the one line, so which of the two is the odd one out is readable.
+    EXPECT_TRUE(anyContains(texts("softwareupdate:release:channel"), "stable"));
+    EXPECT_TRUE(anyContains(texts("softwareupdate:release:channel"), "calls itself nightly"));
+    // Each reason the updater gave is its own line, in its own words, and none of them merged
+    // into a paragraph a person has to read to find the one they can act on.
+    const std::vector<std::string> reasons = texts("softwareupdate:blocked:reason");
+    EXPECT_EQ(reasons.size(), 2u) << reasons.size();
+    EXPECT_TRUE(anyContains(reasons, "follows the stable channel"));
+    EXPECT_TRUE(anyContains(reasons, "is a pre-release"));
+    // The install is not offered, because the updater would refuse it.
+    EXPECT_FALSE(driver().shows("softwareupdate:list"));
 }
 
 // Everything the release section says about what a release contains is a value the archive

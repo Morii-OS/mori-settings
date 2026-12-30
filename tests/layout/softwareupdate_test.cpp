@@ -335,6 +335,61 @@ TEST_F(SoftwareUpdatePageTest, TheReleaseLinesStayInsideThePage)
 // this page that can outgrow a layout: a bullet the page could not wrap would run past the card,
 // and a section that grew without limit would push the metadata lines and the notes link off the
 // bottom of the page, where nobody scrolls to find out what they are installing.
+// A refusal is the state where a person actually reads this page, so its rows have to survive a
+// narrow window too, and the sentences are mori-update's own - a free-space refusal names three
+// paths and four sizes - which is exactly the kind of text that pushes a layout sideways if it is
+// not allowed to wrap.
+TEST_F(SoftwareUpdatePageTest, TheRefusalFitsThePage)
+{
+    service->state = "blocked";
+    service->channel = "stable";
+    service->notes = {"this machine follows the stable channel (suite trixie-stable), and "
+                      "https://cdn.morii-os.dev/mori-os publishes nightly. Nothing was offered.",
+                      "there is not enough free space for this update (the 1.0 GiB download plus "
+                      "the 1.0 GiB copy kept for rollback, on the filesystem holding "
+                      "/var/cache/apt/archives: needs 1.1 GiB free, 40.0 MiB is free)."};
+    ASSERT_TRUE(openPage());
+    ASSERT_TRUE(waitFor([&] {
+        window().grab();
+        return isShown(view("softwareupdate:blocked:reasons"));
+    }));
+
+    double tallest = 0;
+    double shortest = 0;
+    for (const int width : {640, 900, 1440}) {
+        SCOPED_TRACE(width);
+        window().resize({double(width), 820});
+        window().grab();
+        const RectF page = rect("page:softwareupdate");
+        const RectF card = rect("softwareupdate:blocked:reasons");
+        ASSERT_GT(card.width, 0);
+        EXPECT_GE(card.x, page.x - 0.5);
+        EXPECT_LE(card.x + card.width, page.x + page.width + 0.5);
+
+        // Two reasons, two rows, one under the other - and each inside the card carrying them.
+        std::vector<RectF> rows;
+        for (View* child : findAll<View*>(settingsWindow->currentPage())) {
+            if (child->name() != "softwareupdate:blocked:reason")
+                continue;
+            const PointF origin = child->mapToWindow({0, 0});
+            const RectF bounds = {origin.x, origin.y, child->geometry().width,
+                                  child->geometry().height};
+            EXPECT_GT(bounds.width, 0);
+            EXPECT_GE(bounds.x, card.x - 0.5);
+            EXPECT_LE(bounds.x + bounds.width, card.x + card.width + 0.5);
+            rows.push_back(bounds);
+        }
+        ASSERT_EQ(rows.size(), 2u);
+        EXPECT_GE(rows[1].y, rows[0].y + rows[0].height - 0.5);
+
+        // Wrapping, measured: the same two sentences take more height the narrower the window.
+        const double height = rows[1].y + rows[1].height - rows[0].y;
+        tallest = std::max(tallest, height);
+        shortest = shortest == 0 ? height : std::min(shortest, height);
+    }
+    EXPECT_GT(tallest, shortest) << "the refusal rows did not wrap, they were cut";
+}
+
 TEST_F(SoftwareUpdatePageTest, TheReleaseProseHoldsAtEveryWidth)
 {
     const std::string longLine = "A release note long enough that it cannot fit on one line at "
