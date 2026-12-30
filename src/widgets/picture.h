@@ -11,7 +11,9 @@
 
 namespace settings {
 
-// The path of one of settings' installed files, such as "images/mori-bloom.svg".
+// The path of one of settings' installed files, such as "images/dark_mode.svg".
+// Mori's own mark is not one of them: it comes from cutefish::ui::branding, so the About
+// page draws the same master the menu bar and the login screen draw.
 std::string dataPath(const std::string& name);
 // Where dataPath() looks; tests point it at the source tree.
 void setDataDirectory(std::string directory);

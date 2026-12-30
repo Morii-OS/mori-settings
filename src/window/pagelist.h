@@ -39,7 +39,7 @@ struct PageInfo
     std::string icon;
     cutefish::ui::Color iconColor;
     // Sidebar pages only: the group they sit in, numbered from 1 in sidebar
-    // order; 0 for sub pages.
+    // order against groupTitles(); 0 for sub pages.
     int group = 0;
     // Comma-separated search terms.
     std::string keywords;
@@ -68,5 +68,13 @@ public:
 // Sidebar pages in sidebar order, then sub pages.
 const std::vector<PageInfo>& pages();
 const PageInfo* findPage(const std::string& id);
+
+// The sections the sidebar's pages are sorted into, in sidebar order, each one
+// named by what its pages have in common. A sidebar page's group is its number
+// here, counting from 1; the header above a run of entries says this title.
+// Sub pages belong to their sidebar page and to no group of their own.
+const std::vector<const char*>& groupTitles();
+// tr() ready for the screen; empty for a group number nothing sits in.
+std::string groupTitle(int group);
 
 } // namespace settings

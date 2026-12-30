@@ -52,6 +52,7 @@ set(SETTINGS_CORE_PAGE_SOURCES
     keyboard/keyboard.cpp
     language/language.cpp
     language/region.cpp
+    menubar/menubarsettings.cpp
     network/common/networklist.cpp
     network/common/textchecks.cpp
     network/proxy/proxysettings.cpp

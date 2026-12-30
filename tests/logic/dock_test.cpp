@@ -25,6 +25,34 @@ struct Expected
     int minimumBackground;
 };
 
+// The gap the shell's DockMetrics scales 16 units to at each of those icon sizes - the
+// spacing a config written before the spacing control existed has to keep showing.
+struct ExpectedGap
+{
+    int iconSize;
+    int inheritedGap;
+};
+
+const std::array<ExpectedGap, 16> kGapTable = {{
+        // icon size, the gap its icons were spaced by
+        {32, 9},
+        {36, 11},
+        {40, 12},
+        {44, 13},
+        {48, 14},
+        {54, 16},
+        {60, 18},
+        {64, 19},
+        {70, 21},
+        {80, 24},
+        {90, 27},
+        {96, 28},
+        {104, 31},
+        {110, 33},
+        {120, 36},
+        {128, 38},
+}};
+
 const std::array<Expected, 16> kTable = {{
         // icon size, the container that size drew before it had a setting, the floor the shell keeps now
         {32, 50, 41},
@@ -61,6 +89,51 @@ TEST(DockSizes, FollowTheShellForEveryIconSize)
     // The baseline the whole dock scales from, both ways.
     EXPECT_EQ(86, inheritedBackgroundSize(kBaseIconSize));
     EXPECT_EQ(kBaseBackgroundSize, inheritedBackgroundSize(kBaseIconSize));
+}
+
+// The spacing control mirrors the shell the same way the container does: a config with no
+// Dock/IconSpacing shows the gap that config's icons were already spaced by, so opening the
+// page moves no pixel, and every number the shell can migrate is inside the range the row
+// offers.
+TEST(DockSizes, TheSpacingFollowsTheShellForEveryIconSize)
+{
+    for (const ExpectedGap &row : kGapTable) {
+        EXPECT_EQ(row.inheritedGap, inheritedIconSpacing(row.iconSize)) << "icons " << row.iconSize;
+        EXPECT_LE(row.inheritedGap, kLargestIconSpacing) << "icons " << row.iconSize;
+        EXPECT_GE(row.inheritedGap, kSmallestIconSpacing) << "icons " << row.iconSize;
+    }
+    EXPECT_EQ(16, inheritedIconSpacing(kBaseIconSize));
+    EXPECT_EQ(kBaseIconSpacing, inheritedIconSpacing(kBaseIconSize));
+
+    EXPECT_EQ(0, kSmallestIconSpacing);
+    EXPECT_EQ(48, kLargestIconSpacing);
+    // The shell never scales a part of the dock down to nothing, so the gap an icon size of
+    // one draws is a pixel rather than the tightest number the control offers.
+    EXPECT_EQ(1, inheritedIconSpacing(1));
+
+    // What the row shows for a stored Dock/IconSpacing. Absent or negative is the shell
+    // saying the icons space themselves: the row shows the gap they are drawn with, not a
+    // number that would move the dock the moment the slider is released. Anything else is
+    // the chosen spacing, clamped to what the shell accepts.
+    EXPECT_EQ(16, displayedIconSpacing(kBaseIconSize, int64_t(kInheritedIconSpacing)));
+    EXPECT_EQ(16, displayedIconSpacing(kBaseIconSize, -4));
+    EXPECT_EQ(9, displayedIconSpacing(32, int64_t(kInheritedIconSpacing)));
+    EXPECT_EQ(9, inheritedIconSpacing(32));
+    EXPECT_EQ(38, displayedIconSpacing(128, int64_t(kInheritedIconSpacing)));
+    EXPECT_EQ(0, displayedIconSpacing(kBaseIconSize, 0));
+    EXPECT_EQ(24, displayedIconSpacing(kBaseIconSize, 24));
+    EXPECT_EQ(kLargestIconSpacing, displayedIconSpacing(kBaseIconSize, 999));
+    // A chosen gap is a chosen gap at every icon size, which is the whole point of it being
+    // a second control.
+    for (const ExpectedGap &row : kGapTable)
+        EXPECT_EQ(24, displayedIconSpacing(row.iconSize, 24)) << "icons " << row.iconSize;
+
+    // The edge spacing is its own range, and the default is the gap the old unread
+    // Dock/EdgeMargins of 10 drew, which was half of it.
+    EXPECT_EQ(0, kSmallestEdgeSpacing);
+    EXPECT_EQ(64, kLargestEdgeSpacing);
+    EXPECT_EQ(5, kBaseEdgeSpacing);
+    EXPECT_EQ(kBaseEdgeSpacing, 10 / 2);
 }
 
 // Every value the icon control can name has to be inside the range the container control

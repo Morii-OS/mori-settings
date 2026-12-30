@@ -32,12 +32,45 @@ inline constexpr int kBaseBackgroundSize = 86;
 // or its running dot; the stored number stays what the control was set to.
 inline constexpr int kMinimumBackgroundPadding = 1;
 
+// The room between two icons, once its own control. Pixels rather than a share of the icon
+// size, so that moving one slider does not move the other; 0 is a dock with its icons
+// touching. The shell clamps to this range as well.
+inline constexpr int kBaseIconSpacing = 16;
+inline constexpr int kSmallestIconSpacing = 0;
+inline constexpr int kLargestIconSpacing = 48;
+// What the shell stores when the icons still space themselves: no number of its own, so the
+// gap keeps following the icon size the way it did before the control existed.
+inline constexpr int kInheritedIconSpacing = -1;
+
+// How far a floating dock sits from the edge of the screen. The default is the gap the
+// shell's old unread Dock/EdgeMargins of 10 drew, which was half of it.
+inline constexpr int kBaseEdgeSpacing = 5;
+inline constexpr int kSmallestEdgeSpacing = 0;
+inline constexpr int kLargestEdgeSpacing = 64;
+
 // The shell scales a part of the dock by this, rounding halves away from zero, and keeps at
 // least a pixel of it.
 inline int scaled(int value, int iconSize)
 {
     const double scale = std::max(1, iconSize) / double(kBaseIconSize);
     return std::max(1, int(std::floor(value * scale + 0.5)));
+}
+
+// The gap the icon size drew before spacing had a setting of its own, which is what a
+// config written before this control existed has to keep showing.
+inline int inheritedIconSpacing(int iconSize)
+{
+    return scaled(kBaseIconSpacing, iconSize);
+}
+
+// The number the row shows for a stored Dock/IconSpacing. Absent or negative means the shell
+// has not been given a spacing of its own, so the row shows the gap the icons are drawn with
+// rather than a number that would move the dock the moment the control is released.
+inline int displayedIconSpacing(int iconSize, int64_t stored)
+{
+    if (stored < 0)
+        return inheritedIconSpacing(iconSize);
+    return int(std::clamp<int64_t>(stored, int64_t(kSmallestIconSpacing), int64_t(kLargestIconSpacing)));
 }
 
 // What the container measured for these icons when it had no setting of its own, which is

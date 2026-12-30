@@ -473,6 +473,18 @@ public:
         m_status->action()->onClicked = [this] { act(); };
         m_status->stop()->onClicked = [this] { m_update.cancel(); };
 
+        // The refusal, and the reasons for it. Shown only while something is refusing: an empty
+        // card above the release would read as a problem with an update that is working.
+        m_blockedSection = content()->addChild<ColumnLayout>();
+        m_blockedSection->setName("softwareupdate:blocked");
+        m_blockedSection->setSpacing(metrics::sectionLabelSpacing);
+        m_blockedSection->setLayoutHints({.fillWidth = true});
+        m_blockedSection->addChild<SectionLabel>(tr("Why this cannot be installed now"))
+                ->setMargins({metrics::cardHorizontalPadding, 0, metrics::s, 0});
+        m_blockedCard = m_blockedSection->addChild<Card>(Card::Style::List);
+        m_blockedCard->setName("softwareupdate:blocked:reasons");
+        m_blockedSection->setVisible(false);
+
         // What the signed index names this release. The updater read it out of the
         // Release file Mori's own key signed, so the version offered here is not a number
         // compiled into the application and a stale archive cannot be mistaken for a new
@@ -852,6 +864,19 @@ private:
             detail = tr("Restart the computer to finish installing them.");
             action = tr("Restart");
             break;
+        case SoftwareUpdate::State::Blocked:
+            // Not a fault. The archive offered an update and this machine has a reason not to
+            // take it - no room on the disk, an index naming a channel it does not follow. The
+            // updater said so in words, and those words are the only useful thing to show here,
+            // so they go under the heading in their own section rather than being paraphrased.
+            // Whether or not anything is pending, the refusal is the news: an archive naming a
+            // channel this machine does not follows stops being an install source even when the
+            // installed set happens to be current already.
+            title = m_update.updates().empty()
+                        ? tr("The archive is not one this machine will install from")
+                        : tr("An update is available and cannot be installed yet");
+            action = tr("Check Now");
+            break;
         case SoftwareUpdate::State::Error:
             title = m_lastBusyState == SoftwareUpdate::State::Updating ? tr("The updates could not be installed")
                                                                          : tr("Cannot check for updates");
@@ -894,7 +919,18 @@ private:
         m_releaseQuiet->setVisible(intro.empty() && !m_features->hasLines() && !m_improvements->hasLines()
                                    && !m_fixes->hasLines() && !m_security->hasLines());
         m_available->setValue(m_update.releaseVersion());
-        m_channel->setValue(m_update.releaseChannel());
+        // Which channel this machine follows is the updater's answer, derived from the suite in
+        // the apt source; what the index calls itself is a separate claim from the signed file.
+        // Both are shown when they disagree, because that disagreement is the refusal below, and
+        // a page that printed only one of them would hide which of the two is the odd one.
+        const std::string follows = m_update.channel().empty()
+                                        ? m_update.releaseChannel() : m_update.channel();
+        const std::string claims = m_update.releaseChannel();
+        std::string channel = follows;
+        if (!follows.empty() && !claims.empty() && follows != claims)
+            channel = format(tr("{channel}, and the archive calls itself {claims}"),
+                             {{"channel", follows}, {"claims", claims}});
+        m_channel->setValue(channel);
         m_released->setValue(readableTime(m_update.releaseDate()));
         std::uint64_t total = 0;
         for (const SoftwareUpdate::Update& one : m_update.updates())
@@ -947,6 +983,31 @@ private:
             detail = detail.empty()
                     ? std::string(needsAttentionReason(m_update))
                     : detail + " " + needsAttentionReason(m_update);
+
+        // Why the update cannot be taken, one line per reason, in mori-update's own words. The
+        // state says refused; this says what to do about it, which is the part a person needs and
+        // the part an error dialog would lose.
+        // Only a refusal raises this section. The updater's notes carry ordinary information as
+        // well - packages installed ahead of the archive, an index that names no channel - and
+        // showing that under "why this cannot be installed" would invent a problem.
+        const bool refusing = state == SoftwareUpdate::State::Blocked;
+        m_blockedSection->setVisible(refusing);
+        if (m_update.notes() != m_shownBlockedReasons) {
+            m_shownBlockedReasons = m_update.notes();
+            for (ListRow* row : m_blockedRows)
+                m_blockedCard->takeChild(row);
+            m_blockedRows.clear();
+            for (const std::string& note : m_shownBlockedReasons) {
+                ListRow* row = m_blockedCard->addChild<ListRow>();
+                row->setInteractive(false);
+                row->setName("softwareupdate:blocked:reason");
+                SecondaryLabel* body = row->addContent<SecondaryLabel>();
+                body->setText(note);
+                body->setWrap(true);
+                body->setLayoutHints({.fillWidth = true});
+                m_blockedRows.push_back(row);
+            }
+        }
 
         // Installed ahead of the archive: no update is offered for these and none will be,
         // because Mori does not downgrade. Listed so a pending count of zero is not mistaken
@@ -1058,6 +1119,10 @@ private:
 
     StatusRow* m_status;
     ColumnLayout* m_releaseSection;
+    ColumnLayout* m_blockedSection = nullptr;
+    Card* m_blockedCard = nullptr;
+    std::vector<ListRow*> m_blockedRows;
+    std::vector<std::string> m_shownBlockedReasons;
     Label* m_releaseName;
     SecondaryLabel* m_releaseIntro;
     ReleaseNotes* m_features;

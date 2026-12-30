@@ -52,6 +52,12 @@ public:
         m_backgroundSize = int(std::clamp<int64_t>(
                 shell.intValue("Dock/BackgroundSize", docksizes::inheritedBackgroundSize(m_iconSize)),
                 int64_t(docksizes::kSmallestBackgroundSize), int64_t(docksizes::kLargestBackgroundSize)));
+        m_iconSpacing = docksizes::displayedIconSpacing(
+                m_iconSize, shell.intValue("Dock/IconSpacing", int64_t(docksizes::kInheritedIconSpacing)));
+        m_edgeSpacing = int(std::clamp<int64_t>(
+                shell.intValue("Dock/EdgeSpacing",
+                               shell.intValue("Dock/EdgeMargins", 2 * docksizes::kBaseEdgeSpacing) / 2),
+                int64_t(docksizes::kSmallestEdgeSpacing), int64_t(docksizes::kLargestEdgeSpacing)));
         m_direction = int(shell.intValue("Dock/Direction"));
         m_visibility = int(shell.intValue("Dock/Visibility"));
         m_style = shell.intValue("Dock/Style", 0) == 1 ? 1 : 0;
@@ -84,6 +90,31 @@ public:
             return;
         m_dock.send("setBackgroundSize", int32_t(size));
         m_backgroundSize = size;
+    }
+
+    // The room between two icons. Its own key and its own control: it moves the icons
+    // apart and rescales nothing, and neither the icon size nor the container moves it.
+    int iconSpacing() const { return m_iconSpacing; }
+    void setIconSpacing(int spacing)
+    {
+        spacing = int(std::clamp<int64_t>(spacing, int64_t(docksizes::kSmallestIconSpacing),
+                                          int64_t(docksizes::kLargestIconSpacing)));
+        if (spacing == m_iconSpacing)
+            return;
+        m_dock.send("setIconSpacing", int32_t(spacing));
+        m_iconSpacing = spacing;
+    }
+
+    // How far a floating dock sits from the edge of the screen.
+    int edgeSpacing() const { return m_edgeSpacing; }
+    void setEdgeSpacing(int spacing)
+    {
+        spacing = int(std::clamp<int64_t>(spacing, int64_t(docksizes::kSmallestEdgeSpacing),
+                                          int64_t(docksizes::kLargestEdgeSpacing)));
+        if (spacing == m_edgeSpacing)
+            return;
+        m_dock.send("setEdgeSpacing", int32_t(spacing));
+        m_edgeSpacing = spacing;
     }
 
     // 0 left, 1 bottom, 2 right.
@@ -161,6 +192,8 @@ private:
     dbus::Proxy m_dock;
     int m_iconSize = 0;
     int m_backgroundSize = docksizes::kBaseBackgroundSize;
+    int m_iconSpacing = docksizes::kBaseIconSpacing;
+    int m_edgeSpacing = docksizes::kBaseEdgeSpacing;
     int m_direction = 0;
     int m_visibility = 0;
     int m_style = 0;
@@ -313,6 +346,32 @@ public:
         background->onMoved = [this, background](double value) {
             m_settings.setBackgroundSize(int(std::round(value)));
             background->setValue(m_settings.backgroundSize());
+        };
+        SliderRow* spacing = sliders->addChild<SliderRow>(tr("Icon spacing"));
+        spacing->setName("dock:iconSpacing");
+        spacing->setCaptions(tr("Tighter"), tr("Wider"));
+        // Pixels between two icons, across the whole row. Its own number: a wider gap does
+        // not make the icons bigger or the container thicker, and a bigger icon does not
+        // widen the gap it is spaced by.
+        spacing->setRange(docksizes::kSmallestIconSpacing, docksizes::kLargestIconSpacing);
+        spacing->setStepSize(1);
+        spacing->setValue(m_settings.iconSpacing());
+        spacing->onMoved = [this, spacing](double value) {
+            m_settings.setIconSpacing(int(std::round(value)));
+            spacing->setValue(m_settings.iconSpacing());
+        };
+        SliderRow* edge = sliders->addChild<SliderRow>(tr("Distance from screen edge"));
+        edge->setName("dock:edgeSpacing");
+        edge->setCaptions(tr("Flush"), tr("Further in"));
+        // The gap a floating dock keeps from the edge of the screen. A dock set to sit
+        // against the edge below has none by definition, and this number is not applied
+        // there; it is still the number stored, and the one that comes back in Floating.
+        edge->setRange(docksizes::kSmallestEdgeSpacing, docksizes::kLargestEdgeSpacing);
+        edge->setStepSize(1);
+        edge->setValue(m_settings.edgeSpacing());
+        edge->onMoved = [this, edge](double value) {
+            m_settings.setEdgeSpacing(int(std::round(value)));
+            edge->setValue(m_settings.edgeSpacing());
         };
         SliderRow* magnification = sliders->addChild<SliderRow>(tr("Magnification"));
         magnification->setName("dock:magnification");

@@ -14,6 +14,8 @@
 #include "base/settings.h"
 #include "base/thread_pool.h"
 #include "cutefish/appearance/appearance.h"
+#include "ui/label.h"
+#include "ui/theme.h"
 #include "widgets/card.h"
 #include "widgets/listrow.h"
 #include "widgets/rowcombobox.h"
@@ -118,6 +120,42 @@ constexpr std::array<int, 11> kSizes = {8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20
 // Indexes are the hinting levels, as fontconfig names them.
 constexpr std::array<const char*, 4> kHintStyles = {"hintnone", "hintslight", "hintmedium", "hintfull"};
 
+// The weights the session offers, as the appearance stores them. 400 is what
+// Mori draws with when nothing was ever chosen, so it is the one marked.
+struct Weight
+{
+    int value;
+    const char* name;
+};
+constexpr std::array<Weight, 4> kWeights = {{
+    {400, "Regular"},
+    {500, "Medium"},
+    {600, "Semibold"},
+    {700, "Bold"},
+}};
+
+// The offered weight nearest the stored one, for a value hand-written into the
+// service's file: the row shows what choosing it would give, not nothing.
+int nearestWeight(int value)
+{
+    int best = kWeights.front().value;
+    for (const Weight& weight : kWeights) {
+        if (std::abs(weight.value - value) < std::abs(best - value))
+            best = weight.value;
+    }
+    return best;
+}
+
+// The name of an offered weight; nullptr for one the page does not list.
+const char* weightName(int value)
+{
+    for (const Weight& weight : kWeights) {
+        if (weight.value == value)
+            return weight.name;
+    }
+    return nullptr;
+}
+
 // The session's language as fontconfig names it, such as "en-US".
 std::string languageTag()
 {
@@ -147,9 +185,9 @@ public:
         m_hinting = hint == kHintStyles.end() ? 0 : int(hint - kHintStyles.begin());
 
         Card* card = content()->addChild<Card>(Card::Style::List);
-        m_general = addCombo(card, tr("General font"));
+        m_general = addCombo(card, tr("General font"), "fonts:general");
         m_general->onActivated = [this](int) { m_appearance.setFontFamily(m_general->currentText()); };
-        m_fixed = addCombo(card, tr("Fixed font"));
+        m_fixed = addCombo(card, tr("Fixed font"), "fonts:fixed");
         m_general->setFontPreview(true);
         m_fixed->setFontPreview(true);
         m_fixed->onActivated = [this](int) { m_appearance.setFixedFontFamily(m_fixed->currentText()); };
@@ -158,11 +196,20 @@ public:
         for (const int size : kSizes)
             sizes.push_back(size == kDefaultSize ? format(tr("{size} (Default)"), {{"size", pointSizeText(size)}})
                                                   : pointSizeText(size));
-        m_size = addCombo(card, tr("Font size"));
+        m_size = addCombo(card, tr("Font size"), "fonts:size");
         m_size->setItems(sizes);
         m_size->onActivated = [this](int index) { m_appearance.setFontPointSize(kSizes[size_t(index)]); };
 
-        RowComboBox* hinting = addCombo(card, tr("Hinting"));
+        std::vector<std::string> weights;
+        for (const Weight& weight : kWeights)
+            weights.push_back(weight.value == kWeights.front().value ? format(tr("{weight} (Default)"),
+                                                                               {{"weight", tr(weight.name)}})
+                                                                     : tr(weight.name));
+        m_weight = addCombo(card, tr("Text weight"), "fonts:weight");
+        m_weight->setItems(weights);
+        m_weight->onActivated = [this](int index) { m_appearance.setFontWeight(kWeights[size_t(index)].value); };
+
+        RowComboBox* hinting = addCombo(card, tr("Hinting"), "fonts:hinting");
         hinting->setItems(std::vector<std::string>{tr("None"), tr("Slight"), tr("Medium"), tr("Full")});
         hinting->setCurrentIndex(m_hinting);
         hinting->onActivated = [this](int index) {
@@ -172,7 +219,24 @@ public:
             save();
         };
 
+        // Not a picture of the choice: the labels below are drawn by the theme
+        // the choice went into, so what is here is what the desktop now reads.
+        Card* preview = content()->addChild<Card>(Card::Style::List);
+        preview->setName("fonts:preview");
+        Label* heading = preview->addChild<Label>(tr("The Mori Bloom opens"));
+        heading->setName("fonts:previewHeading");
+        heading->setWeight(600);
+        Label* sentence = preview->addChild<Label>(
+                tr("Pack my box with five dozen liquor jugs, 0123456789."));
+        sentence->setName("fonts:previewSentence");
+        sentence->setWrap(true);
+        Label* quiet = preview->addChild<Label>(tr("A quiet line of smaller text."));
+        quiet->setName("fonts:previewQuiet");
+        quiet->setColor(Theme::current().disabledText);
+        quiet->setFontSize(Theme::current().smallFontSize());
+
         SwitchRow* antiAliasing = card->addChild<SwitchRow>(tr("Anti-Aliasing"));
+        antiAliasing->setName("fonts:antialias");
         antiAliasing->setSeparatorVisible(false);
         antiAliasing->setChecked(m_antiAliasing);
         antiAliasing->onToggled = [this](bool checked) {
@@ -192,11 +256,13 @@ public:
     }
 
 private:
-    static RowComboBox* addCombo(Card* card, const char* text)
+    static RowComboBox* addCombo(Card* card, const char* text, const char* name)
     {
         ComboRow* row = card->addChild<ComboRow>(text);
         row->setSeparatorVisible(false);
-        return row->control();
+        RowComboBox* combo = row->control();
+        combo->setName(name);
+        return combo;
     }
 
     static int indexOf(const std::vector<std::string>& names, const std::string& name)
@@ -217,6 +283,15 @@ private:
         const auto it = std::find(kSizes.begin(), kSizes.end(), size);
         m_size->setCurrentIndex(it == kSizes.end() ? -1 : int(it - kSizes.begin()));
         m_size->setDisplayText(pointSizeText(size));
+
+        // The weight the session holds, which a hand-edited file can set to
+        // something between the four: the row names the one it is nearest.
+        const int weight = m_appearance.fontWeight();
+        const int index = int(std::find_if(kWeights.begin(), kWeights.end(),
+                                           [weight](const Weight& w) { return w.value == weight; })
+                              - kWeights.begin());
+        m_weight->setCurrentIndex(index < int(kWeights.size()) ? index : -1);
+        m_weight->setDisplayText(tr(weightName(nearestWeight(weight))));
     }
 
     void save() { m_appearance.setFontRendering(m_antiAliasing, kHintStyles[size_t(m_hinting)]); }
@@ -228,6 +303,7 @@ private:
     RowComboBox* m_general;
     RowComboBox* m_fixed;
     RowComboBox* m_size;
+    RowComboBox* m_weight;
     bool m_antiAliasing = true;
     int m_hinting = 3;
 };

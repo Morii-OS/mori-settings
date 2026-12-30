@@ -6,6 +6,7 @@
 #include "base/i18n.h"
 #include "pages/about/aboutinfo.h"
 #include "pages/about/devicename.h"
+#include "ui/branding.h"
 #include "ui/label.h"
 #include "ui/cell_layout.h"
 #include "ui/text_field.h"
@@ -46,15 +47,20 @@ public:
         LayoutHints brandHints{.horizontalAlignment = Alignment::Center};
         brandHints.margins.top = metrics::l;
         brand->setLayoutHints(brandHints);
-        // Mori's own mark, the same file the boot splash and the boot menu draw - copied
-        // from mori-boot-theme's artwork master unchanged rather than redrawn here, so the
-        // flower on this page cannot drift away from the flower everywhere else. The page
-        // used to carry the eye logo of the desktop this one derives from, on the one screen
-        // where a person asks what they are running.
-        Picture* logo = brand->addChild<Picture>(dataPath("images/mori-bloom.svg"));
+        // Mori's own mark. This page used to carry the eye logo of the desktop Mori
+        // derives from - on the one screen where a person asks what they are running -
+        // then a copy of the bloom redrawn here in three sage tones, which drifted from
+        // the master the moment the master changed. Both are gone: the file now comes
+        // from the toolkit's branding resolver, the same one the menu bar, the login
+        // screen and the boot splash ask, so the mark here is the mark everywhere and it
+        // arrives in the ink this theme's ground needs rather than a fixed colour.
+        Picture* logo = brand->addChild<Picture>(
+                cutefish::ui::branding::markFile(Theme::current().darkMode,
+                                                 cutefish::ui::branding::Variant::Tone));
         logo->setName("about:brand");
-        // A square of the mark's own, on the page's grid: three of the 32 px steps, well
-        // above the 48 px floor the full-colour bloom is readable at.
+        // A square of the mark's own, on the page's grid: three of the 32 px steps. The
+        // tone master carries the fold measured off the reference, which is what wants
+        // the room; the bar and the panels take the symbolic master at their own sizes.
         logo->setLayoutHints({.preferredWidth = kBrandMark, .preferredHeight = kBrandMark,
                               .horizontalAlignment = Alignment::Center, .verticalAlignment = Alignment::Start});
         // The wordmark names the system it is describing. It used to be the literal

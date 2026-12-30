@@ -43,7 +43,34 @@ static void collect(const fs::path& directory, std::vector<std::string>& out)
     }
 }
 
-std::vector<std::string> system()
+std::vector<std::string> designTiles(const std::vector<std::string>& files,
+                                     const std::vector<Design>& designs, bool darkMode)
+{
+    // A design's two files are one wallpaper. Show it once, as the half the current tone calls for,
+    // and leave the other file out of the list so it cannot be picked as a separate picture - which
+    // is the mistake that would make the grid disagree with what the desktop then does.
+    std::vector<std::string> result;
+    std::vector<std::string> claimed;
+    for (const Design& design : designs) {
+        const std::string& wanted = darkMode ? design.dark : design.light;
+        const std::string& other = darkMode ? design.light : design.dark;
+        const bool wantedHere = std::find(files.begin(), files.end(), wanted) != files.end();
+        const std::string& tile = wantedHere ? wanted : other;
+        if (std::find(files.begin(), files.end(), tile) == files.end())
+            continue;
+        result.push_back(tile);
+        claimed.push_back(wanted);
+        claimed.push_back(other);
+    }
+
+    for (const std::string& path : files) {
+        if (std::find(claimed.begin(), claimed.end(), path) == claimed.end())
+            result.push_back(path);
+    }
+    return result;
+}
+
+std::vector<std::string> system(const std::vector<Design>& designs, bool darkMode)
 {
     const std::string userData = fs::path(cutefish::base::paths::dataHome()).lexically_normal().string();
     std::vector<std::string> result;
@@ -61,7 +88,7 @@ std::vector<std::string> system()
             unique.push_back(std::move(path));
     }
     sortByFileName(unique);
-    return unique;
+    return designTiles(unique, designs, darkMode);
 }
 
 void sortByFileName(std::vector<std::string>& paths)

@@ -45,7 +45,8 @@ TEST(DockPage, HasEveryControl)
     Scenario scenario("dock");
     TestDriver& driver = scenario.driver;
     EXPECT_EQ(driver.countShown("dock:position"), 3u);
-    for (const char* slider : {"dock:size", "dock:backgroundSize", "dock:magnification", "dock:glass"})
+    for (const char* slider : {"dock:size", "dock:backgroundSize", "dock:iconSpacing", "dock:edgeSpacing",
+                               "dock:magnification", "dock:glass"})
         EXPECT_TRUE(driver.shows(slider)) << slider;
     EXPECT_TRUE(driver.shows("dock:style"));
     EXPECT_TRUE(driver.shows("dock:displayMode"));
@@ -161,6 +162,69 @@ TEST(DockPage, TheTwoSizeRowsChangeNothingButThemselves)
     EXPECT_EQ(240, value("dock:backgroundSize"));
     // Neither row follows the other: 128 icons in a 240 container is two separate numbers.
     EXPECT_NE(value("dock:size"), value("dock:backgroundSize"));
+}
+
+// Four controls, four numbers, four methods. Each row's drag sends its own method and leaves
+// the other three rows where they are, at both ends of every range - which is the claim that
+// the dock's geometry is four settings rather than one setting described four ways.
+TEST(DockPage, TheFourGeometryRowsChangeNothingButThemselves)
+{
+    if (!settings::testing::hasSessionBus())
+        GTEST_SKIP() << "no session bus";
+    FakeDock dock;
+    ServiceThread service("org.cutefish.Dock", [&dock](dbus::Connection& bus) { return serveDock(bus, dock); });
+    ASSERT_TRUE(service.start());
+
+    Scenario scenario("dock");
+    TestDriver& driver = scenario.driver;
+    for (const char* name : {"dock:size", "dock:backgroundSize", "dock:iconSpacing", "dock:edgeSpacing"})
+        ASSERT_TRUE(driver.shows(name)) << name;
+
+    const auto value = [&](const char* name) {
+        const auto* row = driver.find<SliderRow>(name);
+        return row ? int(std::round(row->value())) : -1;
+    };
+    const auto asked = [&](const char* method) {
+        const std::vector<int> values = dock.values(method);
+        return values.empty() ? -1 : values.back();
+    };
+    const auto drag = [&](const char* name, double from, double to) {
+        dock.forget();
+        EXPECT_TRUE(driver.dragSlider(name, from, to));
+        TestDriver::waitFor([] { return false; }, std::chrono::milliseconds(600));
+    };
+
+    // The four rows, the four methods, and the number each end of each range is worth.
+    struct Row {
+        const char* name;
+        const char* method;
+        int low;
+        int high;
+    };
+    const Row rows[] = {{"dock:size", "setIconSize", 32, 128},
+                        {"dock:backgroundSize", "setBackgroundSize", 48, 240},
+                        {"dock:iconSpacing", "setIconSpacing", 0, 48},
+                        {"dock:edgeSpacing", "setEdgeSpacing", 0, 64}};
+
+    for (const Row& row : rows) {
+        for (const auto& [fraction, expected] : {std::pair<double, int>{0.0, row.low},
+                                                 {0.5, row.low + (row.high - row.low) / 2},
+                                                 {1.0, row.high}}) {
+            // The other three rows keep their numbers, and their methods are never called.
+            std::vector<std::pair<const Row*, int>> others;
+            for (const Row& other : rows)
+                if (std::string(other.name) != std::string(row.name))
+                    others.emplace_back(&other, value(other.name));
+
+            drag(row.name, fraction > 0.1 ? fraction - 0.1 : 0.1, fraction);
+            EXPECT_EQ(expected, value(row.name)) << row.name << " at " << fraction;
+            EXPECT_EQ(expected, asked(row.method)) << row.name << " at " << fraction;
+            for (const auto& [other, held] : others) {
+                EXPECT_EQ(held, value(other->name)) << row.name << " moved " << other->name;
+                EXPECT_EQ(-1, asked(other->method)) << row.name << " asked for " << other->method;
+            }
+        }
+    }
 }
 
 // No other control on the page moves either size, so a size the user set survives using the

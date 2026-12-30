@@ -61,6 +61,14 @@ target_link_libraries(settings-layout-tests PRIVATE settings-ui GTest::gtest)
 set_target_properties(settings-layout-tests PROPERTIES TEST_LAUNCHER "${SETTINGS_TEST_LAUNCHER}")
 gtest_discover_tests(settings-layout-tests PROPERTIES LABELS layout)
 
+# The shared corner-radius scale, checked against this repository's sources: which token
+# each surface takes, and whether any of them has started rounding itself with a number
+# again. Stdlib Python and a read of src/, so it needs no bus and no window.
+find_program(SETTINGS_PYTHON python3 REQUIRED)
+add_test(NAME design-token-drift
+    COMMAND ${SETTINGS_PYTHON} ${CMAKE_CURRENT_SOURCE_DIR}/design-token-drift.py)
+set_tests_properties(design-token-drift PROPERTIES LABELS logic)
+
 # Renders every page headless into PNGs, light and dark, at 100% and 150%.
 add_executable(settings-capture layout/capture.cpp)
 target_compile_definitions(settings-capture PRIVATE SETTINGS_SOURCE_DIR="${PROJECT_SOURCE_DIR}/src")

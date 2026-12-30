@@ -48,6 +48,8 @@ public:
         m_object->addProperty("LastCheck", [this] { return lastCheck; });
         m_object->addProperty("Archive", [this] { return archive; });
         m_object->addProperty("Suite", [this] { return suite; });
+        m_object->addProperty("Channel", [this] { return channel; });
+        m_object->addProperty("Notes", [this] { return notes; });
         m_object->addProperty("Architecture", [this] { return architecture; });
         m_object->addProperty("Fingerprint", [this] { return fingerprint; });
         m_object->addProperty("Signer", [this] { return signer; });
@@ -116,7 +118,9 @@ public:
                                          "SecurityCount",
                                          "Behind",
                                          "Broken",
-                                         "BrokenUnknown"});
+                                         "BrokenUnknown",
+                                         "Channel",
+                                         "Notes"});
     }
 
     // Set before a command is clicked to make the service answer the way polkit's
@@ -140,6 +144,12 @@ public:
     std::string fingerprint = "7B5704606FCE451848A2787197CAE3EB68F8D844";
     std::string signer = "4C3F3EC1E23C384F";
     std::string keyExpires = "2027-12-27T12:00:00Z";
+    // Which channel this machine follows, as the updater derives it from the suite in the apt
+    // source. It is published apart from the index's own claim (release["channel"]) because the
+    // two disagreeing is a refusal, and a page can only show that if both survive to it.
+    std::string channel = "nightly";
+    // Why an update cannot be installed, in the updater's words. Empty means nothing refuses.
+    std::vector<std::string> notes;
     std::string indexSha256 = "ba3bfadf9590342ea4be1826432c1414cf14d93e9730894e2ef2eb782139169d";
     std::string product = "Mori OS 1.0.1 (trixie)";
     std::string version = "1.0.1";

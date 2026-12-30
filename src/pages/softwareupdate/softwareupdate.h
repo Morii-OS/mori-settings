@@ -27,6 +27,11 @@ public:
         Updating,
         // Installed in this boot; a restart finishes them.
         RestartSuggested,
+        // An update is there and something is stopping this machine from taking it: not enough
+        // free space, an index naming a channel this machine does not follow, a package dpkg
+        // left half-configured. mori-update's exit status 2, which is not a failure to diagnose
+        // and not the same sentence as Error.
+        Blocked,
         Error,
     };
 
@@ -136,6 +141,15 @@ public:
     std::uint64_t bytes() const { return m_bytes; }
     const std::string& archive() const { return m_archive; }
     const std::string& suite() const { return m_suite; }
+    // Which channel this machine follows, as the updater states it - derived from the suite in
+    // the apt source, which is the fact, rather than from a setting that could drift from it.
+    // The index's own claim is releaseField("channel"); the two disagreeing is the refusal, so
+    // both are kept apart rather than one overwriting the other.
+    const std::string& channel() const { return m_channel; }
+    // Why an update cannot be installed right now, in the updater's words. Empty when nothing
+    // is refusing. These are the sentences a person acts on - free space, a wrong suite - so
+    // they are shown, not logged.
+    const std::vector<std::string>& notes() const { return m_notes; }
     const std::string& architecture() const { return m_architecture; }
     const std::string& fingerprint() const { return m_fingerprint; }
     const std::string& signer() const { return m_signer; }
@@ -201,6 +215,8 @@ private:
     std::uint64_t m_bytes = 0;
     std::string m_archive;
     std::string m_suite;
+    std::string m_channel;
+    std::vector<std::string> m_notes;
     std::string m_architecture;
     std::string m_fingerprint;
     std::string m_signer;
