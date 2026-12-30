@@ -38,6 +38,9 @@ inline constexpr int kMinimumBackgroundPadding = 1;
 inline constexpr int kBaseIconSpacing = 16;
 inline constexpr int kSmallestIconSpacing = 0;
 inline constexpr int kLargestIconSpacing = 48;
+// What the shell stores when the icons still space themselves: no number of its own, so the
+// gap keeps following the icon size the way it did before the control existed.
+inline constexpr int kInheritedIconSpacing = -1;
 
 // How far a floating dock sits from the edge of the screen. The default is the gap the
 // shell's old unread Dock/EdgeMargins of 10 drew, which was half of it.
@@ -58,6 +61,16 @@ inline int scaled(int value, int iconSize)
 inline int inheritedIconSpacing(int iconSize)
 {
     return scaled(kBaseIconSpacing, iconSize);
+}
+
+// The number the row shows for a stored Dock/IconSpacing. Absent or negative means the shell
+// has not been given a spacing of its own, so the row shows the gap the icons are drawn with
+// rather than a number that would move the dock the moment the control is released.
+inline int displayedIconSpacing(int iconSize, int64_t stored)
+{
+    if (stored < 0)
+        return inheritedIconSpacing(iconSize);
+    return int(std::clamp<int64_t>(stored, int64_t(kSmallestIconSpacing), int64_t(kLargestIconSpacing)));
 }
 
 // What the container measured for these icons when it had no setting of its own, which is

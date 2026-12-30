@@ -52,9 +52,8 @@ public:
         m_backgroundSize = int(std::clamp<int64_t>(
                 shell.intValue("Dock/BackgroundSize", docksizes::inheritedBackgroundSize(m_iconSize)),
                 int64_t(docksizes::kSmallestBackgroundSize), int64_t(docksizes::kLargestBackgroundSize)));
-        m_iconSpacing = int(std::clamp<int64_t>(
-                shell.intValue("Dock/IconSpacing", docksizes::inheritedIconSpacing(m_iconSize)),
-                int64_t(docksizes::kSmallestIconSpacing), int64_t(docksizes::kLargestIconSpacing)));
+        m_iconSpacing = docksizes::displayedIconSpacing(
+                m_iconSize, shell.intValue("Dock/IconSpacing", int64_t(docksizes::kInheritedIconSpacing)));
         m_edgeSpacing = int(std::clamp<int64_t>(
                 shell.intValue("Dock/EdgeSpacing",
                                shell.intValue("Dock/EdgeMargins", 2 * docksizes::kBaseEdgeSpacing) / 2),
