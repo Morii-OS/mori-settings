@@ -91,6 +91,30 @@ static std::string byteSize(std::uint64_t size)
     return about::formatByteSize(double(size));
 }
 
+// The suite this machine follows, with the reason the updater can name it. The suite is a
+// fact about the installed system - it is the Suites: field of the apt source - and the
+// updater reads it rather than remembering a number of its own. When nothing on the machine
+// names a Mori archive there is no such fact, and the page says so instead of showing the
+// updater's built-in default as though the person had chosen it: that is the sentence that
+// told a machine on stable that it was on nightly.
+static std::string suiteWithSource(const SoftwareUpdate& update)
+{
+    const std::string& suite = update.suite();
+    if (suite.empty())
+        return std::string();
+    const std::string& source = update.suiteSource();
+    if (source == "apt" || source.empty())
+        return suite;
+    if (source == "config")
+        // TRANSLATORS: the suite name comes first; it was written down by hand rather than
+        // read from the machine's own apt sources.
+        return format(tr("{suite}, set by hand"), {{"suite", suite}});
+    // TRANSLATORS: the suite name comes first; no apt source on this machine names a Mori
+    // archive, so this is the updater's fallback rather than the machine's channel.
+    return format(tr("{suite}, the fallback: no Mori apt source is installed"),
+                  {{"suite", suite}});
+}
+
 static constexpr double kStopButton = 24;
 static constexpr double kStopGlyph = 16;
 static constexpr double kCheckGlyph = 14;
@@ -1062,7 +1086,11 @@ private:
         m_release->setValue(m_update.version());
         m_updater->setValue(m_update.updaterVersion());
         m_uri->setValue(m_update.archive());
-        m_suite->setValue(m_update.suite());
+        // The suite is shown with the reason the updater names it, because a page that
+        // printed only the word could not tell "this machine is on trixie-stable" apart from
+        // "nothing here names a Mori archive, so this is the number the updater was built
+        // with" - and the second one is what made a stable machine look broken.
+        m_suite->setValue(suiteWithSource(m_update));
         m_architecture->setValue(m_update.architecture());
         // The fingerprint is what a person compares against docs/APT-KEY-CUSTODY.md;
         // the short id is what a keyring listing shows, so both are on the line.
