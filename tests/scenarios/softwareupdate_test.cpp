@@ -479,11 +479,17 @@ TEST_F(SoftwareUpdatePageTest, ShowsTheSuiteThisMachineActuallyFollows)
     service->suite = "trixie-stable";
     service->suiteSource = "apt";
     service->channel = "stable";
+    // A stable machine's archive calls itself stable too. Where the two disagree the page says
+    // both, which is the disagreement test below; here the facts agree and the line is simply
+    // the channel.
+    service->release["channel"] = "stable";
+    service->release["suite"] = "trixie-stable";
     ASSERT_TRUE(openPage());
     ASSERT_TRUE(waitFor([&] { return driver().shows("softwareupdate:archive:suite"); }));
     EXPECT_TRUE(contains(texts("softwareupdate:archive:suite"), "trixie-stable"));
     EXPECT_FALSE(anyContains(texts("softwareupdate:archive:suite"), "nightly"));
     EXPECT_TRUE(contains(texts("softwareupdate:release:channel"), "stable"));
+    EXPECT_FALSE(anyContains(texts("softwareupdate:release:channel"), "nightly"));
     // A suite read off the machine needs no qualification: saying where it came from every
     // time would be noise on the one answer that is simply the machine's own.
 
