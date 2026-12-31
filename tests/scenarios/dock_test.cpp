@@ -131,20 +131,20 @@ TEST(DockPage, TheTwoSizeRowsChangeNothingButThemselves)
     EXPECT_EQ(-1, asked("setBackgroundSize"));
     EXPECT_EQ(background, value("dock:backgroundSize"));
 
-    // B and 3. The container raised to half of its row - 48 + 0.5 * 192 = 144 - with the
+    // B and 3. The container raised to half of its row - 32 + 0.5 * 208 = 136 - with the
     // icons left where their own row had them.
     const int icons = value("dock:size");
     drag("dock:backgroundSize", 0.1, 0.5);
-    EXPECT_EQ(144, value("dock:backgroundSize"));
-    EXPECT_EQ(144, asked("setBackgroundSize"));
+    EXPECT_EQ(136, value("dock:backgroundSize"));
+    EXPECT_EQ(136, asked("setBackgroundSize"));
     EXPECT_EQ(-1, asked("setIconSize"));
     EXPECT_EQ(icons, value("dock:size"));
 
     // 4. The container lowered to the end of its row. Its range is the container's own: it
     // does not stop at the icon row's numbers, and it cannot ask for nothing.
     drag("dock:backgroundSize", 1.0, 0.0);
-    EXPECT_EQ(48, value("dock:backgroundSize"));
-    EXPECT_EQ(48, asked("setBackgroundSize"));
+    EXPECT_EQ(32, value("dock:backgroundSize"));
+    EXPECT_EQ(32, asked("setBackgroundSize"));
     EXPECT_EQ(-1, asked("setIconSize"));
     EXPECT_EQ(icons, value("dock:size"));
 
@@ -202,7 +202,7 @@ TEST(DockPage, TheFourGeometryRowsChangeNothingButThemselves)
         int high;
     };
     const Row rows[] = {{"dock:size", "setIconSize", 32, 128},
-                        {"dock:backgroundSize", "setBackgroundSize", 48, 240},
+                        {"dock:backgroundSize", "setBackgroundSize", 32, 240},
                         {"dock:iconSpacing", "setIconSpacing", 0, 48},
                         {"dock:edgeSpacing", "setEdgeSpacing", 0, 64}};
 
