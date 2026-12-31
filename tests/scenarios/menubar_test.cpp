@@ -35,10 +35,12 @@ struct FakeMenuBar
     std::mutex mutex;
     std::vector<std::pair<std::string, bool>> controls;
     std::vector<int> radii;
+    std::vector<int> heights;
+    std::vector<int> gaps;
     std::vector<bool> backgrounds;
 };
 
-// Starts a menu bar for a test that needs one, answering the four methods the page sends.
+// Starts a menu bar for a test that needs one, answering the six methods the page sends.
 std::unique_ptr<ServiceThread> serveMenuBar(FakeMenuBar& fake)
 {
     auto service = std::make_unique<ServiceThread>(
@@ -55,6 +57,14 @@ std::unique_ptr<ServiceThread> serveMenuBar(FakeMenuBar& fake)
                 object->addMethod("setCornerRadius", [&fake](int32_t radius) {
                     std::lock_guard guard(fake.mutex);
                     fake.radii.push_back(int(radius));
+                });
+                object->addMethod("setHeight", [&fake](int32_t height) {
+                    std::lock_guard guard(fake.mutex);
+                    fake.heights.push_back(int(height));
+                });
+                object->addMethod("setIconGap", [&fake](int32_t gap) {
+                    std::lock_guard guard(fake.mutex);
+                    fake.gaps.push_back(int(gap));
                 });
                 object->publish();
                 return object;
@@ -142,6 +152,10 @@ TEST_F(ShellConfigTest, ListsEveryControlTheBarHas)
     }
     EXPECT_TRUE(driver.shows("menubar:cornerRadius"));
     EXPECT_TRUE(driver.shows("menubar:background"));
+    reveal(driver, "menubar:height");
+    EXPECT_TRUE(driver.shows("menubar:height"));
+    reveal(driver, "menubar:iconGap");
+    EXPECT_TRUE(driver.shows("menubar:iconGap"));
     reveal(driver, "menubar:note");
     EXPECT_TRUE(driver.shows("menubar:note"));
 }
@@ -339,4 +353,102 @@ TEST_F(ShellConfigTest, TheRadiusCanGoBackToSquare)
         EXPECT_EQ(fake.radii.back(), 0);
     }
     EXPECT_DOUBLE_EQ(0, driver.find<SliderRow>("menubar:cornerRadius")->value());
+}
+
+// A bar nobody configured is the bar the release drew: the shipped band and the shipped gap,
+// which is what the two sliders start at. Unlike the corners these have no unset to work out
+// from the theme - the bar's fallback is a number of its own.
+TEST_F(ShellConfigTest, TheGeometrySlidersStartAtTheBarsOwnNumbers)
+{
+    clear();
+    Scenario scenario("menubar");
+    TestDriver& driver = scenario.driver;
+    ASSERT_NE(driver.find<SliderRow>("menubar:height"), nullptr);
+    ASSERT_NE(driver.find<SliderRow>("menubar:iconGap"), nullptr);
+    EXPECT_DOUBLE_EQ(32, driver.find<SliderRow>("menubar:height")->value());
+    EXPECT_DOUBLE_EQ(12, driver.find<SliderRow>("menubar:iconGap")->value());
+}
+
+// What the bar was told is what the sliders offer, including what this page never set.
+TEST_F(ShellConfigTest, TheGeometrySlidersShowWhatTheBarWasTold)
+{
+    write("[MenuBar]\nHeight=40\nIconGap=18\n");
+    Scenario scenario("menubar");
+    EXPECT_DOUBLE_EQ(40, scenario.driver.find<SliderRow>("menubar:height")->value());
+    EXPECT_DOUBLE_EQ(18, scenario.driver.find<SliderRow>("menubar:iconGap")->value());
+}
+
+// A number past what the bar can draw is shown as the nearest thing it can draw, exactly as
+// the bar draws it, so the page never shows a band the desktop is not showing.
+TEST_F(ShellConfigTest, TheGeometrySlidersFitWhatWasWritten)
+{
+    write("[MenuBar]\nHeight=400\nIconGap=0\n");
+    Scenario scenario("menubar");
+    EXPECT_DOUBLE_EQ(48, scenario.driver.find<SliderRow>("menubar:height")->value());
+    EXPECT_DOUBLE_EQ(6, scenario.driver.find<SliderRow>("menubar:iconGap")->value());
+}
+
+// The height is the band's own: the row sends the number it shows, and only numbers the bar
+// can draw.
+TEST_F(ShellConfigTest, TheHeightSliderTellsTheMenuBar)
+{
+    if (!settings::testing::hasSessionBus())
+        GTEST_SKIP() << "no session bus";
+    clear();
+    FakeMenuBar fake;
+    std::unique_ptr<ServiceThread> service = serveMenuBar(fake);
+    ASSERT_NE(service, nullptr);
+
+    Scenario scenario("menubar");
+    TestDriver& driver = scenario.driver;
+    reveal(driver, "menubar:height");
+    ASSERT_TRUE(driver.dragSlider("menubar:height", 0.4, 1.0));
+    ASSERT_TRUE(TestDriver::waitFor([&] {
+        std::lock_guard guard(fake.mutex);
+        return !fake.heights.empty();
+    }));
+    TestDriver::waitFor([] { return false; }, std::chrono::milliseconds(600));
+    {
+        std::lock_guard guard(fake.mutex);
+        // A drag sends every move the handle makes, since the bar has to follow the pointer,
+        // and every one of them is a band the bar can actually draw.
+        for (int height : fake.heights) {
+            EXPECT_GE(height, 24) << height;
+            EXPECT_LE(height, 48) << height;
+        }
+        EXPECT_EQ(fake.heights.back(), 48);
+    }
+    EXPECT_DOUBLE_EQ(48, driver.find<SliderRow>("menubar:height")->value());
+}
+
+// The gap is one number for the whole row, and the row follows it while the handle moves.
+TEST_F(ShellConfigTest, TheIconSpacingSliderTellsTheMenuBar)
+{
+    if (!settings::testing::hasSessionBus())
+        GTEST_SKIP() << "no session bus";
+    clear();
+    FakeMenuBar fake;
+    std::unique_ptr<ServiceThread> service = serveMenuBar(fake);
+    ASSERT_NE(service, nullptr);
+
+    Scenario scenario("menubar");
+    TestDriver& driver = scenario.driver;
+    reveal(driver, "menubar:iconGap");
+    ASSERT_TRUE(driver.dragSlider("menubar:iconGap", 0.4, 0.0));
+    ASSERT_TRUE(TestDriver::waitFor([&] {
+        std::lock_guard guard(fake.mutex);
+        return !fake.gaps.empty();
+    }));
+    TestDriver::waitFor([] { return false; }, std::chrono::milliseconds(600));
+    {
+        std::lock_guard guard(fake.mutex);
+        for (int gap : fake.gaps) {
+            EXPECT_GE(gap, 6) << gap;
+            EXPECT_LE(gap, 24) << gap;
+        }
+        // The left end is the tightest row the bar can draw, and it is a decision rather than
+        // an unset: the number stays chosen.
+        EXPECT_EQ(fake.gaps.back(), 6);
+    }
+    EXPECT_DOUBLE_EQ(6, driver.find<SliderRow>("menubar:iconGap")->value());
 }

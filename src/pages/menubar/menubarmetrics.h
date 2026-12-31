@@ -65,4 +65,36 @@ inline int clampCornerRadius(int radius)
     return std::clamp(radius, kMinCornerRadius, kMaxCornerRadius);
 }
 
+// The band's height, in logical pixels, and the clear space one cell keeps beside its ink -
+// so two marks end up twice it apart. Both are geometry alone: neither changes the size of
+// the marks, the text or the plates, only the ground they sit on.
+//
+// Unlike the corner radius these have no unset. The bar's fallback is a number of its own
+// rather than the theme's, so a config nobody wrote is the shipped band and the shipped gap,
+// which is what the page shows and what the slider starts at.
+//
+// The height's floor is the narrowest band whose plate can still hold the 16 px mark, and
+// its ceiling is where the bar takes ground off the desktop for nothing. The gap's floor is
+// the plate's own overhang past its ink, below which a plate would be narrower than the mark
+// it lights; its ceiling is where two marks are further apart than the bar is tall.
+inline constexpr const char* kHeightKey = "MenuBar/Height";
+inline constexpr int kMinHeight = 24;
+inline constexpr int kMaxHeight = 48;
+inline constexpr int kDefaultHeight = 32;
+
+inline constexpr const char* kIconGapKey = "MenuBar/IconGap";
+inline constexpr int kMinIconGap = 6;
+inline constexpr int kMaxIconGap = 24;
+inline constexpr int kDefaultIconGap = 12;
+
+inline int clampHeight(int height)
+{
+    return std::clamp(height, kMinHeight, kMaxHeight);
+}
+
+inline int clampIconGap(int gap)
+{
+    return std::clamp(gap, kMinIconGap, kMaxIconGap);
+}
+
 } // namespace settings::menubar
