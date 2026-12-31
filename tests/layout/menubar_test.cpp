@@ -94,7 +94,10 @@ TEST(MenuBarLayout, TheGeometryRowsAreOneCard)
         // separator runs between them and there is no spacing to add up into a ragged list.
         EXPECT_EQ(band.x, geometry.x) << row;
         EXPECT_EQ(band.width, geometry.width) << row;
-        EXPECT_EQ(bottom, geometry.y) << row;
+        // Nothing was left between them. A window at a fraction of a scale measures its
+        // rows in fractions of a pixel, so the pixel itself is the tolerance: what is being
+        // proved is that the rows touch, not that a third decimal place agrees.
+        EXPECT_NEAR(bottom, geometry.y, 1.0) << row;
         bottom = geometry.bottom();
     }
     // The items section is a card of its own, under this one and its section title.
