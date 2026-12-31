@@ -255,6 +255,8 @@ void SoftwareUpdate::apply(const dbus::VariantMap& properties)
         m_archive = text("Archive");
     if (properties.count("Suite"))
         m_suite = text("Suite");
+    if (properties.count("SuiteSource"))
+        m_suiteSource = text("SuiteSource");
     if (properties.count("Channel"))
         m_channel = text("Channel");
     // The reasons an update is not possible, as the updater words them. Kept as a list because

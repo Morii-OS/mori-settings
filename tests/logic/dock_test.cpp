@@ -55,22 +55,22 @@ const std::array<ExpectedGap, 16> kGapTable = {{
 
 const std::array<Expected, 16> kTable = {{
         // icon size, the container that size drew before it had a setting, the floor the shell keeps now
-        {32, 50, 41},
-        {36, 58, 46},
-        {40, 64, 51},
-        {44, 70, 56},
-        {48, 77, 61},
-        {54, 86, 68},
-        {60, 95, 75},
-        {64, 102, 80},
-        {70, 111, 87},
-        {80, 128, 100},
-        {90, 144, 112},
-        {96, 152, 119},
-        {104, 166, 129},
-        {110, 175, 136},
-        {120, 192, 149},
-        {128, 203, 158},
+        {32, 50, 36},
+        {36, 58, 41},
+        {40, 64, 45},
+        {44, 70, 49},
+        {48, 77, 54},
+        {54, 86, 60},
+        {60, 95, 66},
+        {64, 102, 71},
+        {70, 111, 77},
+        {80, 128, 88},
+        {90, 144, 99},
+        {96, 152, 105},
+        {104, 166, 114},
+        {110, 175, 120},
+        {120, 192, 131},
+        {128, 203, 139},
 }};
 
 } // namespace
@@ -142,7 +142,7 @@ TEST(DockSizes, TheOfferedRangesHoldWhatTheShellCanAskFor)
 {
     EXPECT_EQ(32, kSmallestIconSize);
     EXPECT_EQ(128, kLargestIconSize);
-    EXPECT_EQ(48, kSmallestBackgroundSize);
+    EXPECT_EQ(32, kSmallestBackgroundSize);
     EXPECT_EQ(240, kLargestBackgroundSize);
     for (const Expected &row : kTable) {
         EXPECT_GE(row.iconSize, kSmallestIconSize);
@@ -151,19 +151,27 @@ TEST(DockSizes, TheOfferedRangesHoldWhatTheShellCanAskFor)
         EXPECT_LE(kSmallestBackgroundSize, row.inheritedBackground) << "icons " << row.iconSize;
         EXPECT_GE(kLargestBackgroundSize, row.inheritedBackground) << "icons " << row.iconSize;
         // And so is a row's own floor: the control can always be loosened enough to hold the
-        // icons. Below its smallest value the floor is what the shell draws at instead -
-        // which is why the smallest icon size, whose floor the whole range clears, is the one
-        // a person can take all the way down and see exactly what they set.
+        // icons, and closed far enough to touch them. Below a row's floor the shell draws the
+        // floor rather than clipping an icon, which is what lets the smallest number on the
+        // slider be a dock that hugs its icons at every icon size.
         EXPECT_GE(kLargestBackgroundSize, row.minimumBackground) << "icons " << row.iconSize;
+        EXPECT_LE(kSmallestBackgroundSize, row.minimumBackground) << "icons " << row.iconSize;
     }
 }
 
-// The container control's own end of things: at the smallest icons the row asks for less room
-// than the control offers, so every value on the slider is drawn as set.
-TEST(DockSizes, TheSmallestIconsClearTheSmallestContainer)
+// The container control goes below the thinnest row it can be asked to hold, so the tightest
+// number on the slider is a dock closed up to its icons rather than a number the shell has to
+// refuse. The floor the shell answers with is the row's own, and it is always a bit more than
+// the smallest setting - never less, which is what keeps an icon whole.
+TEST(DockSizes, TheSmallestContainerClosesUpToAnyRow)
 {
-    EXPECT_LT(minimumBackgroundSize(kSmallestIconSize), kSmallestBackgroundSize);
-    EXPECT_GT(minimumBackgroundSize(kLargestIconSize), kSmallestBackgroundSize);
+    EXPECT_LT(kSmallestBackgroundSize, minimumBackgroundSize(kSmallestIconSize));
+    EXPECT_LT(kSmallestBackgroundSize, minimumBackgroundSize(kLargestIconSize));
+    // The row's floor is below the container its icons drew, which is the whole point of it:
+    // the space between the two is the dot's gap and the ground, and a person who wants a
+    // tight dock is entitled to ask for it.
+    for (const Expected &row : kTable)
+        EXPECT_LT(row.minimumBackground, row.inheritedBackground) << "icons " << row.iconSize;
 }
 
 // Both numbers rise with the icons they describe, and nothing else moves them: the container
@@ -178,9 +186,9 @@ TEST(DockSizes, GrowWithTheirOwnControl)
         EXPECT_GE(inherited, previousInherited) << "icons " << iconSize;
         EXPECT_GE(minimum, previousMinimum) << "icons " << iconSize;
         EXPECT_LE(iconSize, minimum) << "icons " << iconSize;
-        // The floor is the icons, their dot gap and their dots, with a pixel to spare on
-        // each side: room for the row, never more than the row needs by itself.
-        EXPECT_EQ(minimum, iconSize + scaled(8, iconSize) + scaled(4, iconSize) + 2 * kMinimumBackgroundPadding)
+        // The floor is the icons, their dots against them and a pixel to spare on each side:
+        // room for the row, never more than the row needs by itself.
+        EXPECT_EQ(minimum, iconSize + scaled(4, iconSize) + 2 * kMinimumBackgroundPadding)
                 << "icons " << iconSize;
         previousInherited = inherited;
         previousMinimum = minimum;
@@ -192,7 +200,7 @@ TEST(DockSizes, GrowWithTheirOwnControl)
 TEST(DockSizes, HoldForAnythingAFileMightSay)
 {
     EXPECT_EQ(1 + 1 + 1 + 1 + 1, inheritedBackgroundSize(0));
-    EXPECT_EQ(1 + 1 + 1 + 2, minimumBackgroundSize(0));
+    EXPECT_EQ(1 + 1 + 2, minimumBackgroundSize(0));
     EXPECT_GT(inheritedBackgroundSize(kLargestBackgroundSize), inheritedBackgroundSize(kLargestIconSize));
     // A negative or absent value is treated as the smallest the shell will draw with.
     EXPECT_EQ(inheritedBackgroundSize(0), inheritedBackgroundSize(-40));

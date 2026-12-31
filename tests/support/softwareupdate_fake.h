@@ -48,6 +48,7 @@ public:
         m_object->addProperty("LastCheck", [this] { return lastCheck; });
         m_object->addProperty("Archive", [this] { return archive; });
         m_object->addProperty("Suite", [this] { return suite; });
+        m_object->addProperty("SuiteSource", [this] { return suiteSource; });
         m_object->addProperty("Channel", [this] { return channel; });
         m_object->addProperty("Notes", [this] { return notes; });
         m_object->addProperty("Architecture", [this] { return architecture; });
@@ -101,6 +102,7 @@ public:
                                          "LastCheck",
                                          "Archive",
                                          "Suite",
+                                         "SuiteSource",
                                          "Architecture",
                                          "Fingerprint",
                                          "Signer",
@@ -140,6 +142,10 @@ public:
     std::string lastCheck = "2026-12-28T02:00:00+00:00";
     std::string archive = "https://raw.githubusercontent.com/Morii-OS/mori-os/archive/debian";
     std::string suite = "trixie-nightly";
+    // How the updater came to name that suite: "apt" reads it off the machine's own apt
+    // sources, "config" was written down by hand, "default" means nothing here names a Mori
+    // archive. The fake defaults to the first because that is what an installed system is.
+    std::string suiteSource = "apt";
     std::string architecture = "amd64";
     std::string fingerprint = "7B5704606FCE451848A2787197CAE3EB68F8D844";
     std::string signer = "4C3F3EC1E23C384F";
