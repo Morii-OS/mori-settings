@@ -154,8 +154,10 @@ public:
     explicit MenuBarPage(SettingsWindow& window)
         : Page(window, tr("Menu Bar"))
     {
-        // The band and its corners are the bar itself, so they come first, under the page's own
-        // title rather than under a second one of a section's.
+        // The bar itself comes first: whether it shows its band at all, and the three numbers
+        // that say what that band is - its corners, its height, the room its marks keep. They
+        // sit under the page's own title rather than under a second one of a section's,
+        // because they are one thing: the strip of glass across the top of the screen.
         Card* band = content()->addChild<Card>(Card::Style::List);
         band->setName("menubar:band");
 
@@ -177,6 +179,35 @@ public:
         radius->onMoved = [this, radius](double value) {
             m_settings.setCornerRadius(int(std::round(value)));
             radius->setValue(effectiveCornerRadius());
+        };
+
+        // The band's height is geometry on its own: the bar gets taller and the marks in it
+        // do not, they stay the size the identity sheet gives them and re-centre. The row
+        // shows the number it sent, because a slider that drifts back to the file reads as a
+        // setting that was refused.
+        SliderRow* height = band->addChild<SliderRow>(tr("Menu bar height"));
+        height->setName("menubar:height");
+        height->setCaptions(tr("Slim"), tr("Tall"));
+        height->setRange(menubar::kMinHeight, menubar::kMaxHeight);
+        height->setStepSize(1);
+        height->setValue(m_settings.height());
+        height->onMoved = [this, height](double value) {
+            m_settings.setHeight(int(std::round(value)));
+            height->setValue(m_settings.height());
+        };
+
+        // One number spaces the whole row - the marks at both ends of the bar, the
+        // application's menus and the items applications put in the bar - and it moves the
+        // ground between the marks rather than the marks themselves.
+        SliderRow* gap = band->addChild<SliderRow>(tr("Icon spacing"));
+        gap->setName("menubar:iconGap");
+        gap->setCaptions(tr("Tight"), tr("Roomy"));
+        gap->setRange(menubar::kMinIconGap, menubar::kMaxIconGap);
+        gap->setStepSize(1);
+        gap->setValue(m_settings.iconGap());
+        gap->onMoved = [this, gap](double value) {
+            m_settings.setIconGap(int(std::round(value)));
+            gap->setValue(m_settings.iconGap());
         };
 
         Section* items = content()->addChild<Section>(tr("Menu Bar Items"));

@@ -43,6 +43,10 @@ MenuBarSettings::MenuBarSettings()
     m_cornerRadius = shell.contains(menubar::kRadiusKey)
             ? menubar::clampCornerRadius(int(shell.intValue(menubar::kRadiusKey, menubar::kMinCornerRadius)))
             : kUnsetCornerRadius;
+    // Both are read whether or not the file says anything: the bar's fallback is a number of
+    // its own, so the page has one answer either way and it is the number the bar draws.
+    m_height = menubar::clampHeight(int(shell.intValue(menubar::kHeightKey, menubar::kDefaultHeight)));
+    m_iconGap = menubar::clampIconGap(int(shell.intValue(menubar::kIconGapKey, menubar::kDefaultIconGap)));
 }
 
 bool MenuBarSettings::isControlShown(std::size_t index) const
@@ -85,6 +89,34 @@ void MenuBarSettings::setCornerRadius(int radius)
         return;
     m_menuBar.send("setCornerRadius", int32_t(fitted));
     m_cornerRadius = fitted;
+}
+
+int MenuBarSettings::height() const
+{
+    return m_height;
+}
+
+void MenuBarSettings::setHeight(int height)
+{
+    const int fitted = menubar::clampHeight(height);
+    if (m_height == fitted)
+        return;
+    m_menuBar.send("setHeight", int32_t(fitted));
+    m_height = fitted;
+}
+
+int MenuBarSettings::iconGap() const
+{
+    return m_iconGap;
+}
+
+void MenuBarSettings::setIconGap(int gap)
+{
+    const int fitted = menubar::clampIconGap(gap);
+    if (m_iconGap == fitted)
+        return;
+    m_menuBar.send("setIconGap", int32_t(fitted));
+    m_iconGap = fitted;
 }
 
 } // namespace settings

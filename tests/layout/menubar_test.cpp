@@ -78,6 +78,30 @@ TEST(MenuBarLayout, TheRadiusRowKeepsTheColumnsEdges)
     EXPECT_LT(row.bottom(), first.y);
 }
 
+// The height and spacing rows are rows of the same card as the band's switch and the radius:
+// one list of the bar's own numbers, one card, one content edge - not a section per number.
+TEST(MenuBarLayout, TheGeometryRowsAreOneCard)
+{
+    PageFixture page("menubar");
+    Window& window = page.window->window();
+    const RectF band = windowRect(window, "menubar:background");
+    ASSERT_GT(band.width, 0);
+    double bottom = band.bottom();
+    for (const char* row : {"cornerRadius", "height", "iconGap"}) {
+        const RectF geometry = windowRect(window, std::string("menubar:") + row);
+        ASSERT_GT(geometry.width, 0) << row;
+        // The same card, so the same width and the same left edge, and the rows abut: a
+        // separator runs between them and there is no spacing to add up into a ragged list.
+        EXPECT_EQ(band.x, geometry.x) << row;
+        EXPECT_EQ(band.width, geometry.width) << row;
+        EXPECT_EQ(bottom, geometry.y) << row;
+        bottom = geometry.bottom();
+    }
+    // The items section is a card of its own, under this one and its section title.
+    const RectF first = windowRect(window, "menubar:status");
+    EXPECT_LT(bottom, first.y);
+}
+
 // A window as narrow as the smallest the app allows: the rows keep the card, the switches
 // keep the card's edge, and the caption under a slider end stops is not pushed out.
 TEST(MenuBarLayout, ANarrowWindowChangesNothingButWidth)
@@ -92,7 +116,9 @@ TEST(MenuBarLayout, ANarrowWindowChangesNothingButWidth)
     EXPECT_LT(narrow.width, wideWidth);
     for (const char* control : kControls)
         EXPECT_EQ(narrow.width, windowRect(window, std::string("menubar:") + control).width) << control;
-    const RectF radius = windowRect(window, "menubar:cornerRadius");
-    EXPECT_EQ(narrow.width, radius.width);
-    EXPECT_EQ(narrow.x, radius.x);
+    for (const char* row : {"cornerRadius", "height", "iconGap"}) {
+        const RectF geometry = windowRect(window, std::string("menubar:") + row);
+        EXPECT_EQ(narrow.width, geometry.width) << row;
+        EXPECT_EQ(narrow.x, geometry.x) << row;
+    }
 }
