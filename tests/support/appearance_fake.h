@@ -24,7 +24,8 @@ struct FakeAppearance
     std::string systemFont = "Inter";
     std::string systemFixedFont = "Noto Sans Mono";
     double systemFontPointSize = 9;
-    int32_t systemFontWeight = 400;
+    // Semibold: what the appearance service starts a session on.
+    int32_t systemFontWeight = 600;
     bool antialias = true;
     std::string hintStyle = "hintfull";
     std::string cursorTheme = "Mori";

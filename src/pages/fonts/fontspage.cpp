@@ -120,8 +120,9 @@ constexpr std::array<int, 11> kSizes = {8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20
 // Indexes are the hinting levels, as fontconfig names them.
 constexpr std::array<const char*, 4> kHintStyles = {"hintnone", "hintslight", "hintmedium", "hintfull"};
 
-// The weights the session offers, as the appearance stores them. 400 is what
-// Mori draws with when nothing was ever chosen, so it is the one marked.
+// The weights the session offers, as the appearance stores them. Semibold is what
+// Mori draws with when nothing was ever chosen - the weight the interface is
+// designed at - so it is the one marked.
 struct Weight
 {
     int value;
@@ -133,6 +134,7 @@ constexpr std::array<Weight, 4> kWeights = {{
     {600, "Semibold"},
     {700, "Bold"},
 }};
+constexpr int kDefaultWeight = 600;
 
 // The offered weight nearest the stored one, for a value hand-written into the
 // service's file: the row shows what choosing it would give, not nothing.
@@ -202,9 +204,9 @@ public:
 
         std::vector<std::string> weights;
         for (const Weight& weight : kWeights)
-            weights.push_back(weight.value == kWeights.front().value ? format(tr("{weight} (Default)"),
-                                                                               {{"weight", tr(weight.name)}})
-                                                                     : tr(weight.name));
+            weights.push_back(weight.value == kDefaultWeight ? format(tr("{weight} (Default)"),
+                                                                      {{"weight", tr(weight.name)}})
+                                                             : tr(weight.name));
         m_weight = addCombo(card, tr("Text weight"), "fonts:weight");
         m_weight->setItems(weights);
         m_weight->onActivated = [this](int index) { m_appearance.setFontWeight(kWeights[size_t(index)].value); };
