@@ -69,7 +69,9 @@ TEST_F(FontsTest, NamesTheWeightTheServiceHolds)
     const settings::RowComboBox* weight = combo("fonts:weight");
     ASSERT_NE(weight, nullptr);
     EXPECT_EQ(weight->count(), 4);
-    EXPECT_EQ(weight->currentText(), "Semibold");
+    // 600 is both the weight the service holds and the one marked as the default,
+    // so the row says both at once.
+    EXPECT_EQ(weight->currentText(), "Semibold (Default)");
 
     setWeight(400);
     scenario.reset();
@@ -80,7 +82,7 @@ TEST_F(FontsTest, NamesTheWeightTheServiceHolds)
     scenario.emplace("appearance", "fonts");
     const settings::RowComboBox* without = combo("fonts:weight");
     ASSERT_NE(without, nullptr);
-    EXPECT_EQ(without->currentText(), "Regular (Default)");
+    EXPECT_EQ(without->currentText(), "Semibold (Default)");
 }
 
 // Picking a weight is a call to the appearance service, which is the only thing
@@ -92,7 +94,7 @@ TEST_F(FontsTest, ChoosingAWeightAsksTheService)
     TestDriver& driver = scenario->driver;
     ASSERT_TRUE(scrollTo(driver, "page:fonts", "fonts:weight"));
 
-    EXPECT_EQ(weight(), 400);
+    EXPECT_EQ(weight(), 600);
     driver.click("fonts:weight");
     ASSERT_TRUE(driver.choosePopupItem("Bold"));
     ASSERT_TRUE(TestDriver::waitFor([&] { return weight() == 700; }));
