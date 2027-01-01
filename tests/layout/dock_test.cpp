@@ -59,7 +59,7 @@ TEST(DockPage, DisplayModeGoesUnderItsLabelWhileHalfTheRowIsTight)
     for (int width = 866; width <= 1400 && !room; width += 10) {
         window.resize({width, 820});
         window.grab();
-        const double content = control->parent()->geometry().width - 2 * metrics::cardHorizontalPadding;
+        const double content = control->parent()->geometry().width - 2 * settings::metrics::cardHorizontalPadding;
         if (control->geometry().width == std::round(content / 2))
             room = width;
     }
