@@ -65,6 +65,11 @@ static std::vector<PageInfo> makePages()
          .keywords = trNoop("top bar, controls, Wi-Fi, Bluetooth, battery, sound, volume, corner radius, rounded, "
                             "clock, date, time, notifications, dark mode, theme, network speed, bandwidth, upload, "
                             "download, brightness, status items, indicators, menu bar items")});
+    add({.id = "controlcenter", .name = "controlcenter", .title = trNoop("Control Center"),
+         .icon = "controlcenter.svg", .iconColor = tint::graphite, .group = Personalization,
+         .keywords = trNoop("modules, cards, toggles, Wi-Fi, Bluetooth, dark mode, do not disturb, camera, "
+                            "microphone, battery, night shift, screenshot, record screen, caffeine, brightness, "
+                            "sound, volume, power buttons, lock, restart, shut down, now playing")});
     add({.id = "general", .name = "general", .title = trNoop("General"), .icon = "general.svg",
          .iconColor = tint::grey, .group = System,
          .keywords = trNoop("about, language, region, date, time, default apps, software update")});
