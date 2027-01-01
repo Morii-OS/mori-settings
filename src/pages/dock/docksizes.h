@@ -21,8 +21,11 @@ inline constexpr int kSmallestIconSize = 32;
 inline constexpr int kLargestIconSize = 128;
 
 // The container's range of its own. The shell clamps a stored value to it as well, so a
-// hand-edited file cannot ask for a dock a screen cannot hold.
-inline constexpr int kSmallestBackgroundSize = 48;
+// hand-edited file cannot ask for a dock a screen cannot hold. The floor is below the
+// thinnest container any icon row can ask for: a control whose smallest number was thicker
+// than the row it holds could never be closed up to its icons, and the small sizes are
+// exactly where a person asks it to.
+inline constexpr int kSmallestBackgroundSize = 32;
 inline constexpr int kLargestBackgroundSize = 240;
 // The container the baseline icons drew before the background had a setting of its own.
 inline constexpr int kBaseBackgroundSize = 86;
@@ -83,13 +86,14 @@ inline int inheritedBackgroundSize(int iconSize)
     return scaled(4, icons) + scaled(4, icons) + scaled(8, icons) + icons + scaled(16, icons);
 }
 
-// The thinnest container the shell will draw around these icons; anything smaller it is
-// raised to. A page that offered this as a minimum could not offer the control's own range,
-// so the slider spans the range and the shell keeps the row whole.
+// The thinnest container the shell will draw around these icons; anything smaller it raises
+// to this. The row's own floor is below the container the icons drew for themselves, because
+// a person who drags the control down to it is asking for a dock that touches its icons: the
+// dot's gap goes first and the ground closes on the row, leaving a pixel at either side.
 inline int minimumBackgroundSize(int iconSize)
 {
     const int icons = std::max(1, iconSize);
-    return icons + scaled(8, icons) + scaled(4, icons) + 2 * kMinimumBackgroundPadding;
+    return icons + scaled(4, icons) + 2 * kMinimumBackgroundPadding;
 }
 
 } // namespace settings::docksizes

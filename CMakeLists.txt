@@ -43,6 +43,7 @@ set(SETTINGS_CORE_PAGE_SOURCES
     battery/battery.cpp
     battery/batteryhistory.cpp
     battery/timeformat.cpp
+    controlcenter/controlcentersettings.cpp
     datetime/time.cpp
     datetime/timezonemap.cpp
     defaultapps/defaultapplications.cpp

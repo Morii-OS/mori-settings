@@ -141,6 +141,11 @@ public:
     std::uint64_t bytes() const { return m_bytes; }
     const std::string& archive() const { return m_archive; }
     const std::string& suite() const { return m_suite; }
+    // How the updater knows that suite: "apt" when it read it off this machine's own apt
+    // sources, "config" when something named it on purpose, "default" when nothing here
+    // names a Mori archive at all. The third answer is the one that used to be shown as
+    // though it were the machine's own choice, on machines that had moved channel.
+    const std::string& suiteSource() const { return m_suiteSource; }
     // Which channel this machine follows, as the updater states it - derived from the suite in
     // the apt source, which is the fact, rather than from a setting that could drift from it.
     // The index's own claim is releaseField("channel"); the two disagreeing is the refusal, so
@@ -215,6 +220,7 @@ private:
     std::uint64_t m_bytes = 0;
     std::string m_archive;
     std::string m_suite;
+    std::string m_suiteSource;
     std::string m_channel;
     std::vector<std::string> m_notes;
     std::string m_architecture;

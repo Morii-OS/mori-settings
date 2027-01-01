@@ -470,6 +470,43 @@ TEST_F(SoftwareUpdatePageTest, NamesTheReleaseTheArchiveOffered)
     }));
 }
 
+// A machine that was moved to the stable channel has trixie-stable in its apt source, and the
+// updater reads it from there. The page used to show whatever suite mori-update was built with,
+// so a machine on stable was told it was on nightly and that no archive matched it - a working
+// system reading as a broken one. The suite and the channel are the same fact and have to agree.
+TEST_F(SoftwareUpdatePageTest, ShowsTheSuiteThisMachineActuallyFollows)
+{
+    service->suite = "trixie-stable";
+    service->suiteSource = "apt";
+    service->channel = "stable";
+    // A stable machine's archive calls itself stable too. Where the two disagree the page says
+    // both, which is the disagreement test below; here the facts agree and the line is simply
+    // the channel.
+    service->release["channel"] = "stable";
+    service->release["suite"] = "trixie-stable";
+    ASSERT_TRUE(openPage());
+    ASSERT_TRUE(waitFor([&] { return driver().shows("softwareupdate:archive:suite"); }));
+    EXPECT_TRUE(contains(texts("softwareupdate:archive:suite"), "trixie-stable"));
+    EXPECT_FALSE(anyContains(texts("softwareupdate:archive:suite"), "nightly"));
+    EXPECT_TRUE(contains(texts("softwareupdate:release:channel"), "stable"));
+    EXPECT_FALSE(anyContains(texts("softwareupdate:release:channel"), "nightly"));
+    // A suite read off the machine needs no qualification: saying where it came from every
+    // time would be noise on the one answer that is simply the machine's own.
+
+    // Nothing on the machine names a Mori archive, so the updater is on its fallback. That is
+    // not a channel the person chose and must not be shown as one.
+    service->suite = "trixie-nightly";
+    service->suiteSource = "default";
+    service->channel = "";
+    service->change();
+    ASSERT_TRUE(waitFor([&] { return anyContains(texts("softwareupdate:archive:suite"), "fallback"); }));
+
+    // A suite someone wrote down by hand is still the suite, and still worth labelling.
+    service->suiteSource = "config";
+    service->change();
+    ASSERT_TRUE(waitFor([&] { return anyContains(texts("softwareupdate:archive:suite"), "set by hand"); }));
+}
+
 // Which release channel a machine follows is the suite in its apt source, and what the archive
 // calls itself is a value inside the signature. They are two different facts, and the page has to
 // be able to show one against the other, because a stable machine being handed a nightly index is
