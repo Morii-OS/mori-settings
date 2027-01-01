@@ -69,6 +69,14 @@ add_test(NAME design-token-drift
     COMMAND ${SETTINGS_PYTHON} ${CMAKE_CURRENT_SOURCE_DIR}/design-token-drift.py)
 set_tests_properties(design-token-drift PROPERTIES LABELS logic)
 
+# The sidebar's glyphs are one set: a 16-unit canvas - the tile RowIcon draws them into -
+# one stroke weight, one ink, no editor leftovers. They came from several icon sets and
+# arrived with five canvases and four stroke weights, so the rule is a script and the
+# script is a test. Stdlib Python and a read of src/images/sidebar.
+add_test(NAME sidebar-icon-set
+    COMMAND ${SETTINGS_PYTHON} ${PROJECT_SOURCE_DIR}/scripts/sidebar-icons.py --check)
+set_tests_properties(sidebar-icon-set PROPERTIES LABELS logic)
+
 # Renders every page headless into PNGs, light and dark, at 100% and 150%.
 add_executable(settings-capture layout/capture.cpp)
 target_compile_definitions(settings-capture PRIVATE SETTINGS_SOURCE_DIR="${PROJECT_SOURCE_DIR}/src")
