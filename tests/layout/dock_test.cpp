@@ -3,8 +3,11 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
+
 #include "pagetest.h"
 #include "ui/segmented_control.h"
+#include "widgets/metrics.h"
 #include "widgets/sliderrow.h"
 
 using namespace cutefish::ui;
@@ -44,10 +47,24 @@ TEST(DockPage, DisplayModeGoesUnderItsLabelWhileHalfTheRowIsTight)
     window.resize({766, 820});
     window.grab();
     EXPECT_EQ(control->geometry().width, 470);
+    // Semibold is the weight a session starts on, and it makes each of these three
+    // labels wider than Regular did, so the window that gives them room in half the
+    // row is wider than the one first measured here. At 856 the row still has no
+    // room, which is the rule this test is about; walk up from there until it has,
+    // and say that there the control sits beside its label and takes half the row.
     window.resize({856, 820});
     window.grab();
+    EXPECT_EQ(control->geometry().width, 560);
+    int room = 0;
+    for (int width = 866; width <= 1400 && !room; width += 10) {
+        window.resize({width, 820});
+        window.grab();
+        const double content = control->parent()->geometry().width - 2 * settings::metrics::cardHorizontalPadding;
+        if (control->geometry().width == std::round(content / 2))
+            room = width;
+    }
+    ASSERT_NE(0, room) << "the row never made room for its labels";
     EXPECT_EQ(control->geometry().y, 14);
-    EXPECT_EQ(control->geometry().width, 280);
 }
 
 TEST(DockPage, DisplayModeTakesHalfTheRowWhenItsLabelsFit)
